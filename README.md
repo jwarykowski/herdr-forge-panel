@@ -3,8 +3,9 @@
 A herdr-app side panel for the focused repo's pull requests and Actions runs, on GitHub (through `gh`) or Forgejo (through its API, with `fj`'s login).
 
 - sections: my pull requests, review requested, drafts, other open, runs on your branches, runs on the default branch
+- each repo loads once, the first time the panel shows it; `r` reloads
 - `j`/`k` move, `enter` quick actions, `a` ask AI, `o` open, `s` sort, `r` refresh
-- quick actions: open, copy link, check out, diff, failing checks or log, watch, rerun, and review, ask or fix with an AI tool (Claude, Codex, Gemini, OpenCode, Cursor, pi, whichever are installed)
+- quick actions: open, copy link, check out, diff, failing checks or log, watch, rerun, and review, ask or fix with any AI tool herdr-app finds installed
 
 ## install
 

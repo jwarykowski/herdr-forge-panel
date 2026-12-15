@@ -2,7 +2,8 @@
 // forgejo-cli's login): your pull requests, reviews waiting on you, drafts, other open ones, and
 // the latest runs on your branches and the default branch. Lives in the right panel stack as
 // the "github" block; ctrl+b g shows it. j/k move, enter quick actions, a ask AI, o open, s sort,
-// r refresh. The same mod, opened with props.part = "actions", is the quick actions dialog.
+// r refresh. Each repo loads once, when first shown; r reloads it. The same mod, opened with
+// props.part = "actions", is the quick actions dialog.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, layout, theme, window, run, props, openOverlay, closeOverlay, shared, nextCommand, knownAgents } from "herdr";
@@ -12,7 +13,6 @@ import { PARTS, SORTS, entries, nextSort } from "./rows.js";
 import { actions } from "./actions.js";
 
 const MOD = "gh-status";
-const POLL_MS = 60000;
 const MAX_CHECKS = 8;
 const forge = forges(exec);
 const host = { exec, run };
@@ -175,10 +175,10 @@ export default class ForgePanel extends View {
     const p = props() ?? {};
     this.handle = cx.focus_handle();
     if (p.part === "actions") { this.actions = new Actions(this, p, cx); this.handle.focus(); return; }
-    this.data = null; this.error = null; this.loading = false; this.dir = null; this.due = 0; this.at = 0;
+    this.data = null; this.error = null; this.loading = false; this.dir = null; this.at = 0;
     this.seq = 0; this.expanded = new Set();
-    // folder -> repo root, so moving within the repo on screen keeps the view
-    this.roots = new Map();
+    // loaded once per repo, then only on r: folder -> repo root, repo root -> data
+    this.roots = new Map(); this.cache = new Map();
     const sort = localStorage.getItem(`${MOD}.sort`);
     this.sort = SORTS.includes(sort) ? sort : SORTS[0];
     this.was = panelShown();
@@ -206,19 +206,22 @@ export default class ForgePanel extends View {
     }
   }
 
-  entries() { return entries(this.data?.groups ?? [], this.sort, this.expanded); }
+  entries(data = this.data) { return entries(data?.groups ?? [], this.sort, this.expanded); }
 
   selectable() { return this.entries().filter((e) => e.type === "item" || e.type === "more"); }
 
-  // dir belongs to the repo on screen
-  same(dir) { return dir === this.dir || (Boolean(this.data) && this.roots.get(dir) === this.data.root); }
+  cached(dir) { return this.cache.get(this.roots.get(dir)); }
 
   tick(cx) {
     if (!shown()) return;
     const dir = cwd();
-    if (dir !== this.dir && this.same(dir)) this.dir = dir;
-    if (dir !== this.dir || (!this.loading && Date.now() >= this.due)) this.refresh(cx, dir);
-    else if (this.data && updatedAgo(this.data.at) !== this.shownAgo) cx.notify(); // the label moves once a minute
+    if (dir !== this.dir) {
+      const hit = this.cached(dir);
+      if (!hit) return this.refresh(cx, dir);
+      if (hit !== this.data) { this.seq++; this.loading = false; this.data = hit; this.error = null; this.at = 0; this.expanded = new Set(); }
+      this.dir = dir;
+      cx.notify();
+    } else if (this.data && updatedAgo(this.data.at) !== this.shownAgo) cx.notify(); // the label moves once a minute
   }
 
   refresh(cx, dir = cwd()) {
@@ -227,12 +230,12 @@ export default class ForgePanel extends View {
     if (this.loading && !moved) return;
     // a new folder drops the old view at once; a late answer for the old one is ignored
     const seq = ++this.seq;
-    this.dir = dir; this.loading = true; this.due = Date.now() + POLL_MS;
+    this.dir = dir; this.loading = true;
     if (moved) { this.data = null; this.error = null; this.at = 0; this.expanded = new Set(); }
     cx.spawn(async (cx) => {
       try {
         const data = await forge.load(dir);
-        this.roots.set(dir, data.root);
+        this.roots.set(dir, data.root); this.cache.set(data.root, data);
         if (this.seq === seq) { this.data = data; this.error = null; }
       } catch (e) {
         if (this.seq === seq) this.error = String(e.message ?? e);
@@ -268,7 +271,7 @@ export default class ForgePanel extends View {
     else if (k === "o") { if (cur?.type === "item") cx.open_url(cur.item.url); }
     else if (k === "a") { if (cur?.type === "item") this.showActions(cur.item, "a"); }
     else if (k === "s") this.cycleSort();
-    else if (k === "r") { this.due = 0; this.refresh(cx); }
+    else if (k === "r") this.refresh(cx);
     else return;
     this.at = Math.max(0, Math.min(this.at, this.selectable().length - 1));
     cx.stop_propagation();
@@ -312,11 +315,13 @@ export default class ForgePanel extends View {
     const t = theme();
     if (this.actions) return this.actions.render(t);
     // switching repo: hide the old repo in this frame; tick() loads the new one (render can't)
-    const stale = shown() && !this.same(cwd());
-    const data = stale ? null : this.data;
+    // another folder: its cached repo at once, else a spinner until tick() loads it (render can't)
+    const dir = cwd(), elsewhere = shown() && dir !== this.dir;
+    const data = elsewhere ? this.cached(dir) ?? null : this.data;
+    const stale = elsewhere && !data;
     const starting = stale || (!this.data && !this.error);
     let index = 0;
-    const body = starting ? [] : this.entries().map((e) => e.type === "part" ? this.part(e, t) : e.type === "header" ? this.header(e, t)
+    const body = starting ? [] : this.entries(data).map((e) => e.type === "part" ? this.part(e, t) : e.type === "header" ? this.header(e, t)
       : e.type === "more" ? this.more(e, index++, t) : this.row(e.item, index++, t));
     const empty = this.error || (this.data ? "Nothing open" : "No folder");
     const updated = data ? updatedAgo(data.at) : "";
