@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldTasks, forges, ghRollup, group } from "../mod/forges.js";
-import { NO_FORGE } from "../mod/util.js";
+import { foldTasks, forges, ghMerge, ghRollup, group } from "../mod/forges.js";
+import { NO_FORGE, NO_REMOTE } from "../mod/util.js";
 
 // a fake herdr exec: replies are matched on "cmd arg arg…" prefixes, first match wins
 function fakeExec(replies) {
@@ -68,28 +68,38 @@ test("group splits drafts, reviews and others, and caps others at 15", () => {
   assert.deepEqual(groups["Runs on your branches"].map((i) => i.id), ["r2"]);
   assert.equal(groups["Runs on your branches"][0].title, "ci · x");
   assert.equal(groups["Runs on your branches"][0].detail, "b1 · 1h");
-  assert.equal(groups["Review requested"][0].detail, "ann · 1 ✓");
+  assert.equal(groups["Review requested"][0].detail, "ann · checks pass");
+  assert.deepEqual([groups["My pull requests"][0].mine, groups["Review requested"][0].mine], [true, false]);
+  assert.deepEqual([groups["Runs on your branches"][0].mine, groups["Runs on main"][0].mine], [true, false]);
+  assert.equal(groups["Runs on main"][0].branch, "main");
 });
 
 test("load reads a GitHub repo through gh", async () => {
   const { exec } = fakeExec([
     ["git rev-parse", "/r\n"],
     ["git remote get-url", "git@github.com:acme/widget.git\n"],
-    ["gh repo view", json({ nameWithOwner: "acme/widget", defaultBranchRef: { name: "main" } })],
+    ["git branch --show-current", "g\n"],
+    ["gh repo view", json({ nameWithOwner: "acme/widget", defaultBranchRef: { name: "main" }, url: "https://github.com/acme/widget" })],
     ["gh api user", "me\n"],
     ["gh pr list --limit 40 --search", json([{ number: 5 }])],
     ["gh pr list", json([
       { number: 5, title: "theirs", author: { login: "ann" }, headRefName: "f", isDraft: false, reviewDecision: "", statusCheckRollup: [], url: "u5", updatedAt: "2026-01-01T00:00:00Z" },
-      { number: 6, title: "mine", author: { login: "me" }, headRefName: "g", isDraft: false, reviewDecision: "APPROVED", statusCheckRollup: [], url: "u6", updatedAt: "2026-01-01T00:00:00Z" },
+      { number: 6, title: "mine", author: { login: "me" }, headRefName: "g", isDraft: false, reviewDecision: "APPROVED", statusCheckRollup: [], url: "u6", updatedAt: "2026-01-01T00:00:00Z",
+        latestReviews: [{ state: "APPROVED" }, { state: "COMMENTED" }, { state: "APPROVED" }], mergeable: "MERGEABLE", mergeStateStatus: "BEHIND",
+        additions: 240, deletions: 12, createdAt: "2020-01-01T00:00:00Z" },
     ])],
     ["gh run list", json([{ databaseId: 9, workflowName: "ci", displayTitle: "mine", headBranch: "g", status: "completed", conclusion: "failure", createdAt: "2026-01-01T00:00:00Z", url: "u9" }])],
   ]);
   const data = await forges(exec).load("/r/sub");
   assert.equal(data.forge, "github");
   assert.equal(data.name, "acme/widget");
+  assert.equal(data.url, "https://github.com/acme/widget");
+  assert.equal(data.branch, "g");
   const labels = data.groups.map(([l]) => l);
   assert.deepEqual(labels, ["My pull requests", "Review requested", "Runs on your branches"]);
-  assert.equal(data.groups[0][1][0].detail, "approved · no checks");
+  assert.match(data.groups[0][1][0].detail, /^\d+d · \+240 −12 · 2 approvals · needs rebase$/);
+  assert.equal(data.groups[0][1][0].time, "2020-01-01T00:00:00Z");
+  assert.ok(data.took >= 0);
   assert.equal(data.groups[2][1][0].status, "fail");
 });
 
@@ -103,7 +113,8 @@ test("load reads a Forgejo repo through forgejo-cli's login", async () => {
     hosts: json({ hosts: ["code.example.org"], aliases: { "git.example.org": "code.example.org" } }),
     "/user": json({ login: "me" }),
     "/repos/me/dots": json({ full_name: "me/dots", default_branch: "main" }),
-    "/repos/me/dots/pulls?state=open&limit=40": json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3", updated_at: "", draft: false }]),
+    "/repos/me/dots/pulls?state=open&limit=40": json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3", updated_at: "", draft: false,
+      mergeable: false, additions: 3, deletions: 1 }]),
     "/repos/me/dots/actions/tasks?limit=50": json({ workflow_runs: [{ run_number: 1, name: "lint", status: "success", display_title: "x", head_branch: "main", url: "u1", created_at: "2026-01-01T00:00:00Z" }] }),
     "/repos/me/dots/commits/abc/status": json({ statuses: [{ status: "failure" }, { status: "success" }] }),
   };
@@ -117,10 +128,40 @@ test("load reads a Forgejo repo through forgejo-cli's login", async () => {
   const data = await forges(wrapped).load("/r");
   assert.equal(data.forge, "forgejo");
   assert.deepEqual(data.fj, { host: "code.example.org", path: "me/dots" });
+  assert.equal(data.branch, null, "detached or unread: no branch");
   assert.deepEqual(data.groups.map(([l]) => l), ["My pull requests", "Runs on main"]);
   assert.equal(data.groups[0][1][0].status, "fail");
   assert.equal(data.groups[1][1][0].title, "#1 x");
+  assert.equal(data.groups[0][1][0].detail, "+3 −1 · 1 failing · conflicts");
   assert.ok(calls.every((c) => !c.line.includes("token")), "the token never appears in argv");
+});
+
+test("load: Forgejo status calls start once pull requests arrive, not after the rest", async () => {
+  const { exec } = fakeExec([["git rev-parse", "/r\n"], ["git remote get-url", "git@code.example.org:me/dots.git\n"]]);
+  let statusAsked, repoReplied = false, statusFirst = null;
+  const asked = new Promise((resolve) => { statusAsked = resolve; });
+  const replies = {
+    "/user": json({ login: "me" }),
+    "/repos/me/dots/pulls?state=open&limit=40": json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3" }]),
+    "/repos/me/dots/actions/tasks?limit=50": json({ workflow_runs: [] }),
+    "/repos/me/dots/commits/abc/status": json({ statuses: [{ status: "success" }] }),
+  };
+  const wrapped = async (cmd, args, opts) => {
+    if (cmd !== "sh") return exec(cmd, args, opts);
+    const [, , , mode, , path] = args;
+    if (mode === "hosts") return { code: 0, stdout: json({ hosts: ["code.example.org"], aliases: {} }), stderr: "" };
+    if (path === "/repos/me/dots") {
+      // the repo reply waits for the status call (or gives up), so a status call queued behind it shows
+      await Promise.race([asked, new Promise((r) => setTimeout(r, 200))]);
+      repoReplied = true;
+      return { code: 0, stdout: json({ full_name: "me/dots", default_branch: "main" }), stderr: "" };
+    }
+    if (path.endsWith("/status")) { statusFirst ??= !repoReplied; statusAsked(); }
+    return { code: 0, stdout: replies[path], stderr: "" };
+  };
+  const data = await forges(wrapped).load("/r");
+  assert.equal(statusFirst, true);
+  assert.equal(data.groups[0][1][0].status, "pass");
 });
 
 test("load refuses remotes that aren't GitHub or a signed-in Forgejo", async () => {
@@ -157,4 +198,60 @@ test("checks: Forgejo run uses the jobs it already has", async () => {
   const list = await forges(async () => assert.fail("no calls")).checks(
     { kind: "run", url: "u", jobs: [{ name: "a", status: "pass" }, { name: "b", status: "fail" }] }, { forge: "forgejo" });
   assert.deepEqual(list, [{ name: "b", status: "fail", detail: "", url: "u" }, { name: "a", status: "pass", detail: "", url: "u" }]);
+});
+
+test("repo details and the login are read once per process; a failed read is tried again", async () => {
+  let loginFails = true;
+  const { exec, calls } = fakeExec([
+    ["git rev-parse", "/r\n"],
+    ["git remote get-url", "git@github.com:acme/widget.git\n"],
+    ["gh repo view", json({ nameWithOwner: "acme/widget", defaultBranchRef: { name: "main" }, url: "u" })],
+    ["gh api user", () => null],
+    ["gh pr list", "[]"],
+    ["gh run list", "[]"],
+  ]);
+  const wrapped = async (cmd, args = [], opts = {}) => {
+    if (cmd === "gh" && args[0] === "api" && args[1] === "user") {
+      calls.push({ line: "gh api user", opts });
+      return loginFails ? { code: 1, stdout: "", stderr: "offline" } : { code: 0, stdout: "me\n", stderr: "" };
+    }
+    return exec(cmd, args, opts);
+  };
+  const f = forges(wrapped);
+  await assert.rejects(f.load("/r"));
+  loginFails = false;
+  await f.load("/r");
+  await f.load("/r");
+  const count = (prefix) => calls.filter((c) => c.line.startsWith(prefix)).length;
+  assert.equal(count("gh api user"), 2, "retried once after failing, then kept");
+  assert.equal(count("gh repo view"), 1);
+  assert.equal(count("gh pr list"), 6, "pull requests and runs still load every time");
+});
+
+test("ghMerge: conflicts, behind, up to date, or nothing while GitHub works it out", () => {
+  assert.equal(ghMerge({ mergeable: "CONFLICTING", mergeStateStatus: "UNKNOWN" }), "conflicts");
+  assert.equal(ghMerge({ mergeStateStatus: "DIRTY" }), "conflicts");
+  assert.equal(ghMerge({ mergeStateStatus: "BEHIND" }), "needs rebase");
+  assert.equal(ghMerge({ mergeStateStatus: "BLOCKED" }), "blocked");
+  assert.equal(ghMerge({ mergeStateStatus: "CLEAN" }), "mergeable");
+  assert.equal(ghMerge({ mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }), "");
+});
+
+test("load says when there's no origin remote", async () => {
+  const { exec } = fakeExec([["git rev-parse", "/r\n"], ["git remote get-url", { code: 2, stdout: "", stderr: "error: No such remote 'origin'" }]]);
+  await assert.rejects(forges(exec).load("/r"), { message: NO_REMOTE });
+});
+
+test("log: the tail of a failed GitHub run, nothing elsewhere", async () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `test\tRun tests\t2026-01-01T00:00:00.1234567Z line ${i}`);
+  const { exec, calls } = fakeExec([["gh run view 9 --log-failed", lines.join("\n") + "\n"]]);
+  const f = forges(exec);
+  const tail = await f.log({ kind: "run", id: "9", status: "fail" }, { forge: "github", root: "/r" });
+  assert.equal(tail.length, 30);
+  assert.deepEqual([tail[0], tail.at(-1)], ["line 10", "line 39"]);
+  assert.equal(calls[0].opts.cwd, "/r");
+  assert.equal(calls[0].opts.timeout, 60000, "logs get longer than other gh calls");
+  assert.equal(await f.log({ kind: "run", id: "9", status: "pass" }, { forge: "github" }), null);
+  assert.equal(await f.log({ kind: "run", id: "9", status: "fail" }, { forge: "forgejo" }), null);
+  await assert.rejects(f.log({ kind: "run", id: "8", status: "fail" }, { forge: "github", root: "/r" }), { message: "no reply for gh run view 8 --log-failed" });
 });

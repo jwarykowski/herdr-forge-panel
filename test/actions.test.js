@@ -4,7 +4,7 @@ import { actions, failingList } from "../mod/actions.js";
 
 function fakeHost() {
   const calls = [];
-  return { calls, exec: (...a) => calls.push(["exec", ...a]), run: (...a) => calls.push(["run", ...a]) };
+  return { calls, exec: (...a) => calls.push(["exec", ...a]), run: (...a) => calls.push(["run", ...a]), openOverlay: (...a) => calls.push(["overlay", ...a]) };
 }
 const keys = (item, forge) => actions(item, { forge, root: "/r", name: "o/r" }, fakeHost()).map((a) => a.key).join("");
 const prItem = (status) => ({ kind: "pr", id: "12", url: "https://forge.example/o/r/pull/12", status, title: "#12 x" });
@@ -37,7 +37,12 @@ test("terminal and rerun actions run the right commands in the repo", () => {
   assert.equal(tab[1], "tab.new");
   assert.equal(tab[2].folder, "/r");
   assert.match(tab[2].argv[2], /^gh run view 99 --log-failed \| less -R; /);
-  assert.deepEqual(rerun.slice(1), ["gh", ["run", "rerun", "99", "--failed"], { cwd: "/r" }]);
+  assert.equal(rerun[0], "overlay", "rerun asks first");
+  assert.equal(rerun[1].mod, "confirm");
+  const { command } = rerun[1].props;
+  assert.equal(command.name, "tab.new");
+  assert.equal(command.args.folder, "/r");
+  assert.match(command.args.argv[2], /^gh run rerun 99 --failed; /);
   assert.deepEqual(opened, ["https://forge.example/o/r/actions/runs/99"]);
 });
 
@@ -59,4 +64,20 @@ test("ask works with no checks loaded yet", () => {
 test("failingList skips passing checks", () => {
   assert.equal(failingList([{ name: "a", status: "pass" }]), "");
   assert.equal(failingList([{ name: "b", status: "fail" }]), "- b");
+});
+
+test("copy puts the row on the clipboard as markdown", () => {
+  const copied = [];
+  actions(prItem("fail"), { forge: "github", root: "/r", name: "o/r" }, fakeHost()).find((a) => a.key === "y").go({ write_to_clipboard: (s) => copied.push(s) });
+  assert.deepEqual(copied, ["[#12 x](https://forge.example/o/r/pull/12) — failing"]);
+});
+
+test("each action has a unique name; only open and copy hand the keyboard back", () => {
+  for (const forge of ["github", "forgejo"]) for (const item of [prItem("fail"), runItem("fail"), runItem("pending")]) {
+    const list = actions(item, { forge, root: "/r", name: "o/r" }, fakeHost());
+    const names = list.map((a) => a.name);
+    assert.ok(names.every(Boolean), `${forge} ${item.kind}`);
+    assert.equal(new Set(names).size, names.length, `${forge} ${item.kind}`);
+    assert.deepEqual(list.filter((a) => a.keep).map((a) => a.name), ["open", "copy"]);
+  }
 });

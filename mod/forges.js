@@ -1,6 +1,6 @@
 // Loads a repo's pull requests, runs and checks from GitHub (the gh cli) or Forgejo (its REST
 // API with forgejo-cli's token). exec is herdr's: (cmd, args, { cwd, timeout }) => { code, stdout, stderr }.
-import { FAILED, NO_FORGE, age, latest, parseRemote, rank, runStatus, summary, worst } from "./util.js";
+import { FAILED, NO_FORGE, NO_REMOTE, age, latest, logTail, parseRemote, rank, readiness, runStatus, size, summary, worst } from "./util.js";
 
 // Forgejo token piped into curl, so it never shows in a command line
 const FJ = `
@@ -16,6 +16,11 @@ const ghBucket = { pass: "pass", fail: "fail", pending: "pending", skipping: "no
 const firstLine = (s) => s.trim().split("\n")[0];
 // forgejo status calls per refresh: the first this many pull requests
 const STATUS_PRS = 10;
+
+// conflicts, behind the base branch, blocked by its rules, or mergeable; UNKNOWN (not computed yet) says nothing
+export const ghMerge = (p) => p.mergeable === "CONFLICTING" || p.mergeStateStatus === "DIRTY" ? "conflicts"
+  : p.mergeStateStatus === "BEHIND" ? "needs rebase" : p.mergeStateStatus === "BLOCKED" ? "blocked"
+  : ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(p.mergeStateStatus) ? "mergeable" : "";
 
 export const ghRollup = (rollup) => summary((rollup ?? []).map((c) => {
   const state = c.__typename === "CheckRun" ? (c.status !== "COMPLETED" ? "PENDING" : c.conclusion) : c.state;
@@ -39,13 +44,14 @@ export function foldTasks(tasks) {
 
 // repo: { forge, name, main, login, fj?, prs: [...], runs: [...] } -> the panel's sections
 export function group(repo, now = Date.now()) {
-  const pr = (p) => ({ key: `pr${p.id}`, kind: "pr", id: p.id, url: p.url, status: p.checks.status, updated: p.updated, sha: p.sha, title: `#${p.id} ${p.title}`,
-    detail: [p.author !== repo.login ? p.author : "", p.note, p.checks.text].filter(Boolean).join(" · ") });
-  const run = (r) => ({ key: `run${r.id}`, kind: "run", id: r.id, url: r.url, status: r.status, jobs: r.jobs,
-    title: r.title,
-    detail: `${r.branch} · ${r.status === "pending" ? "running " : ""}${age(r.at, now)}` });
   const mine = repo.prs.filter((p) => p.author === repo.login), others = repo.prs.filter((p) => p.author !== repo.login);
   const branches = new Set(mine.map((p) => p.branch));
+  const pr = (p) => ({ key: `pr${p.id}`, kind: "pr", id: p.id, url: p.url, status: p.checks.status, updated: p.updated, sha: p.sha, title: `#${p.id} ${p.title}`,
+    author: p.author, branch: p.branch, mine: p.author === repo.login, time: p.at,
+    detail: [p.author !== repo.login ? p.author : "", p.at ? age(p.at, now) : "", size(p.additions, p.deletions), readiness(p)].filter(Boolean).join(" · ") });
+  const run = (r) => ({ key: `run${r.id}`, kind: "run", id: r.id, url: r.url, status: r.status, jobs: r.jobs,
+    title: r.title, branch: r.branch, mine: branches.has(r.branch), time: r.at,
+    detail: `${r.branch} · ${r.status === "pending" ? "running " : ""}${age(r.at, now)}` });
   return [
     ["My pull requests", mine.filter((p) => !p.draft).map(pr)],
     ["Review requested", others.filter((p) => p.wanted && !p.draft).map(pr)],
@@ -57,8 +63,8 @@ export function group(repo, now = Date.now()) {
 }
 
 export function forges(exec) {
-  async function gh(args, cwd) {
-    const r = await exec("gh", args, { cwd, timeout: 20000 });
+  async function gh(args, cwd, timeout = 20000) {
+    const r = await exec("gh", args, { cwd, timeout });
     if (r.code !== 0) throw new Error(firstLine(r.stderr || r.stdout));
     return r.stdout;
   }
@@ -69,23 +75,26 @@ export function forges(exec) {
     return JSON.parse(r.stdout);
   }
 
-  // logins per process: one call each, not one per refresh
-  const logins = {};
+  // per process: logins and repo names, urls and default branches rarely change; a failed read is retried
+  const logins = {}, repos = {};
+  const once = (cache, key, read) => (cache[key] ??= read().catch((e) => { delete cache[key]; throw e; }));
 
   async function github(root) {
     const [repo, login, prs, review, runs] = await Promise.all([
-      gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef"], root).then(JSON.parse),
-      (logins.github ??= gh(["api", "user", "--jq", ".login"], root).then((s) => s.trim(), (e) => { logins.github = null; throw e; })),
-      gh(["pr", "list", "--limit", "40", "--json", "number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,url,updatedAt"], root).then(JSON.parse),
+      once(repos, root, () => gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef,url"], root).then(JSON.parse)),
+      once(logins, "github", () => gh(["api", "user", "--jq", ".login"], root).then((s) => s.trim())),
+      gh(["pr", "list", "--limit", "40", "--json", "number,title,author,headRefName,isDraft,reviewDecision,latestReviews,mergeable,mergeStateStatus,additions,deletions,statusCheckRollup,url,createdAt,updatedAt"], root).then(JSON.parse),
       gh(["pr", "list", "--limit", "40", "--search", "review-requested:@me", "--json", "number"], root).then(JSON.parse),
       gh(["run", "list", "--limit", "40", "--json", "databaseId,workflowName,displayTitle,headBranch,status,conclusion,createdAt,url"], root).then(JSON.parse),
     ]);
     const wanted = new Set(review.map((p) => p.number));
     return {
-      forge: "github", name: repo.nameWithOwner, main: repo.defaultBranchRef?.name, login,
+      forge: "github", name: repo.nameWithOwner, url: repo.url, main: repo.defaultBranchRef?.name, login,
       prs: prs.map((p) => ({
-        id: String(p.number), title: p.title, author: p.author?.login, branch: p.headRefName, url: p.url, updated: p.updatedAt ?? "",
+        id: String(p.number), title: p.title, author: p.author?.login, branch: p.headRefName, url: p.url, updated: p.updatedAt ?? "", at: p.createdAt,
         draft: Boolean(p.isDraft), note: p.reviewDecision === "APPROVED" ? "approved" : p.reviewDecision === "CHANGES_REQUESTED" ? "changes" : "",
+        approvals: (p.latestReviews ?? []).filter((r) => r.state === "APPROVED").length, merge: ghMerge(p),
+        additions: p.additions, deletions: p.deletions,
         checks: ghRollup(p.statusCheckRollup), wanted: wanted.has(p.number),
       })),
       runs: runs.map((r) => ({ id: String(r.databaseId), workflow: r.workflowName, title: `${r.workflowName} · ${r.displayTitle}`, branch: r.headBranch, url: r.url, at: r.createdAt, status: runStatus(r.status, r.conclusion) })),
@@ -94,17 +103,19 @@ export function forges(exec) {
 
   async function forgejo(host, path) {
     const api = (p) => fj("api", host, p);
-    logins[host] ??= (await api("/user")).login;
-    const login = logins[host];
-    const [repo, prs, tasks] = await Promise.all([api(`/repos/${path}`), api(`/repos/${path}/pulls?state=open&limit=40`), api(`/repos/${path}/actions/tasks?limit=50`)]);
-    // a status call per pr: only the first 10
-    const statuses = await Promise.all(prs.slice(0, STATUS_PRS).map((p) => api(`/repos/${path}/commits/${p.head.sha}/status`).catch(() => null)));
+    const pulls = api(`/repos/${path}/pulls?state=open&limit=40`);
+    const [login, repo, prs, tasks, statuses] = await Promise.all([
+      once(logins, host, () => api("/user").then((u) => u.login)),
+      api(`/repos/${path}`), pulls, api(`/repos/${path}/actions/tasks?limit=50`),
+      // a status call per pr: only the first 10
+      pulls.then((list) => Promise.all(list.slice(0, STATUS_PRS).map((p) => api(`/repos/${path}/commits/${p.head.sha}/status`).catch(() => null)))),
+    ]);
     return {
-      forge: "forgejo", name: repo.full_name, main: repo.default_branch, login, fj: { host, path },
+      forge: "forgejo", name: repo.full_name, url: repo.html_url, main: repo.default_branch, login, fj: { host, path },
       prs: prs.map((p, i) => {
         return {
           id: String(p.number), title: p.title, author: p.user?.login, branch: p.head?.ref, url: p.html_url, updated: p.updated_at ?? "", sha: p.head?.sha,
-          draft: Boolean(p.draft), note: "", wanted: (p.requested_reviewers ?? []).some((u) => u.login === login),
+          at: p.created_at, draft: Boolean(p.draft), note: "", merge: p.mergeable === false ? "conflicts" : "", additions: p.additions, deletions: p.deletions, wanted: (p.requested_reviewers ?? []).some((u) => u.login === login),
           checks: i < STATUS_PRS ? summary((statuses[i]?.statuses ?? []).map((x) => fjStatus[x.status] ?? "pass")) : { status: "none", text: "" },
         };
       }),
@@ -116,9 +127,12 @@ export function forges(exec) {
   let hosts = null;
 
   async function load(dir) {
-    const [top, origin] = await Promise.all([exec("git", ["rev-parse", "--show-toplevel"], { cwd: dir }), exec("git", ["remote", "get-url", "origin"], { cwd: dir })]);
+    const started = Date.now();
+    const [top, origin, branch] = await Promise.all(["rev-parse --show-toplevel", "remote get-url origin", "branch --show-current"]
+      .map((args) => exec("git", args.split(" "), { cwd: dir })));
     const root = top.stdout.trim();
     if (!root) throw new Error("Not a git repo");
+    if (!origin.stdout.trim()) throw new Error(NO_REMOTE);
     const remote = parseRemote(origin.stdout);
     if (!remote) throw new Error(NO_FORGE);
     let repo;
@@ -130,7 +144,7 @@ export function forges(exec) {
       if (!known.hosts.includes(host)) throw new Error(NO_FORGE);
       repo = await forgejo(host, remote.path);
     }
-    return { root, forge: repo.forge, name: repo.name, fj: repo.fj, at: Date.now(), groups: group(repo) };
+    return { root, branch: branch.stdout.trim() || null, forge: repo.forge, name: repo.name, url: repo.url, fj: repo.fj, at: Date.now(), took: Date.now() - started, groups: group(repo) };
   }
 
   // the checks behind an item, failing first: [{ name, status, detail, url }]
@@ -152,5 +166,11 @@ export function forges(exec) {
     return list.sort((a, b) => rank[a.status] - rank[b.status]);
   }
 
-  return { load, checks };
+  // the end of a failed GitHub run's failed steps, as lines; null where there's no such log
+  async function log(item, ctx) {
+    if (ctx.forge !== "github" || item.kind !== "run" || item.status !== "fail") return null;
+    return logTail(await gh(["run", "view", item.id, "--log-failed"], ctx.root, 60000));
+  }
+
+  return { load, checks, log };
 }

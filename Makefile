@@ -1,10 +1,13 @@
 MOD ?= gh-status
 DEST := $(HOME)/.config/herdr-app/mods/$(MOD)
 
-.PHONY: test check install
+.PHONY: test coverage check install
 
 test:
 	node --test test/
+
+coverage:
+	node --test --experimental-test-coverage --test-coverage-include='mod/**' test/
 
 check:
 	herdr-app check mod

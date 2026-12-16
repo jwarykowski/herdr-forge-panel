@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_ROWS, entries, nextSort } from "../mod/rows.js";
+import { MAX_ROWS, emptyState, entries, nextSort } from "../mod/rows.js";
+import { NO_FORGE, NO_REMOTE } from "../mod/util.js";
 
 const item = (kind, id, status = "pass", updated = "") => ({ kind, id: String(id), status, updated });
 const ids = (rows) => rows.filter((r) => r.type === "item").map((r) => r.item.id);
@@ -39,4 +40,41 @@ test("entries sorts pull requests only", () => {
 test("nextSort cycles", () => {
   assert.equal(nextSort("attention"), "updated");
   assert.equal(nextSort("number"), "attention");
+});
+
+const named = (kind, id, title, branch, author) => ({ ...item(kind, id), title, branch, author });
+const people = [
+  ["My pull requests", [named("pr", 1, "#1 Fix login", "fix/login", "me"), named("pr", 2, "#2 Add docs", "docs", "me")]],
+  ["Other open", Array.from({ length: 8 }, (_, i) => named("pr", 10 + i, `#${10 + i} Bump`, `dep-${i}`, "bot"))],
+  ["Runs on main", [named("run", "r1", "ci · Fix login", "main")]],
+];
+
+test("a filter narrows by title, branch or author, any case, and shows every match", () => {
+  const f = (filter) => ids(entries(people, "number", new Set(), { filter }));
+  assert.deepEqual(f("LOGIN"), ["1", "r1"]);
+  assert.deepEqual(f("docs"), ["2"]);
+  assert.equal(f("bot").length, 8, "past the cap, no show more");
+  assert.equal(entries(people, "number", new Set(), { filter: "bot" }).some((r) => r.type === "more"), false);
+  assert.deepEqual(entries(people, "number", new Set(), { filter: "docs" }).filter((r) => r.type !== "item").map((r) => r.type), ["part", "header"]);
+  assert.deepEqual(f("nothing"), []);
+  assert.equal(f("  ").length, 2 + MAX_ROWS + 1, "blank is no filter");
+});
+
+test("the current branch's rows float to the top of their section, marked here", () => {
+  const rows = entries(people, "number", new Set(), { branch: "fix/login" }).filter((r) => r.type === "item");
+  assert.deepEqual(rows.slice(0, 2).map((r) => [r.item.id, r.here]), [["1", true], ["2", false]]);
+  const floated = entries(people, "number", new Set(), { branch: "dep-0" }).filter((r) => r.type === "item");
+  assert.deepEqual(floated.slice(2, 4).map((r) => [r.item.id, r.here]), [["10", true], ["17", false]]);
+  assert.ok(entries(people, "number", new Set()).filter((r) => r.type === "item").every((r) => r.here === false));
+});
+
+test("empty states say what to do next", () => {
+  assert.deepEqual(emptyState({ error: NO_FORGE }), { text: `${NO_FORGE}. The panel reads origin: github.com through gh, or a Forgejo host signed in with fj auth login.`, alarm: false });
+  assert.match(emptyState({ error: NO_REMOTE }).text, /git remote add origin/);
+  assert.match(emptyState({ error: "Not a git repo" }).text, /Focus a terminal/);
+  assert.match(emptyState({ error: "forgejo-cli isn't signed in" }).text, /fj auth login/);
+  assert.deepEqual(emptyState({ error: "HTTP 502" }), { text: "HTTP 502", alarm: true });
+  assert.match(emptyState({}).text, /^No folder/);
+  assert.match(emptyState({ data: {}, filter: "x" }).text, /Nothing matches "x"\. Esc clears/);
+  assert.match(emptyState({ data: {} }).text, /^Nothing open/);
 });
