@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { age, exact, keyAction, latest, logTail, markdown, parseRemote, readiness, runStatus, seconds, size, summary, typeFilter, updatedAgo, worst } from "../mod/util.js";
+import { age, exact, keyAction, latest, logTail, markdown, parseRemote, readiness, runStatus, seconds, size, summary, typeFilter, updatedAgo, worst } from "../mods/gh-status/util.js";
 
 test("parseRemote reads ssh, scp-style and https remotes", () => {
   assert.deepEqual(parseRemote("git@git.example.org:me/dots.git\n"), { host: "git.example.org", path: "me/dots" });

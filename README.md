@@ -69,31 +69,48 @@ Each action has a name (`gh-status.<action>`: `down`, `up`, `actions`, `open`, `
 
 ## install
 
+From a clone:
+
 ```sh
 make install
 ```
 
-This copies `mod/` into `~/.config/herdr-app/mods/gh-status`. Then add the panel to a layout's `panel-body` stack:
+This runs the tests, copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status` (real files: herdr-app won't follow a symlinked mod's relative imports) and runs `herdr-app check` on it. By hand, copy the `mods/gh-status/` folder there yourself.
 
-```json
-{ "id": "github", "type": "block", "content": { "mod": "gh-status", "props": { "bare": true } } }
-```
+Then:
+
+1. Merge `keys.json` into `~/.config/herdr-app/keys.json`: it adds a `mod:gh-status` section so `ctrl+h/j/k/l` leave the panel like they leave a terminal. Keep your own keys if they clash.
+2. Add it to a layout under `~/.config/herdr-app/layouts/`. It only loads while it is the active child (id `github`) of a stack with id `panel-body`, inside a node with id `panel` that isn't hidden, so it won't load in a plain tab. Put this beside the terminals, for example as the last child of the layout's top row:
+
+   ```json
+   { "id": "panel", "type": "column", "size": { "px": 368 }, "hidden": true, "children": [
+       { "id": "panel-body", "type": "stack", "active": "github", "children": [
+         { "id": "github", "type": "block", "content": { "mod": "gh-status" } }
+       ] }
+     ] }
+   ```
+
+   If the layout already has a `panel-body` stack, add just the `github` block to it.
+3. Show it: `herdr-app do layout.select '{"stack": "panel-body", "child": "github"}'`, then `herdr-app do layout.show '{"id": "panel"}'`. For a key, bind a script that runs those two and, when the panel is already shown, sets the shared value `gh-status.focus` to `Date.now()`: the panel then takes focus, or hides itself if it already had it.
+4. `herdr-app status | jq -c .errors` prints `[]` when it loaded cleanly.
+
+The panel reaches the network and runs programs: see the setup section above for what it reads. [RECIPE.md](RECIPE.md) describes the build in full, for an agent adding it to a setup or rebuilding it.
 
 ## layout
 
-- `mod/main.js`: the view (panel and dialog), the only file that imports `herdr` and `gpui`
-- `mod/forges.js`: GitHub and Forgejo loaders, sections, checks and logs
-- `mod/rows.js`: rows, show more, sorting and the filter
-- `mod/actions.js`: quick actions, AI tools and the markdown copy
-- `mod/changes.js`: unseen dots and what the notify poll reports
-- `mod/loader.js`: which load wins the view and the per-repo cache
-- `mod/util.js`: shared helpers and key handling
+- `mods/gh-status/main.js`: the view (panel and dialog), the only file that imports `herdr` and `gpui`
+- `mods/gh-status/forges.js`: GitHub and Forgejo loaders, sections, checks and logs
+- `mods/gh-status/rows.js`: rows, show more, sorting and the filter
+- `mods/gh-status/actions.js`: quick actions, AI tools and the markdown copy
+- `mods/gh-status/changes.js`: unseen dots and what the notify poll reports
+- `mods/gh-status/loader.js`: which load wins the view and the per-repo cache
+- `mods/gh-status/util.js`: shared helpers and key handling
 
 ## test
 
 ```sh
 make test       # node:test, no dependencies
-make coverage   # the same, with line and branch coverage of mod/
+make coverage   # the same, with line and branch coverage of mods/gh-status/
 ```
 
 `main.js` (the view) imports herdr-app's runtime, so the tests cover everything else.

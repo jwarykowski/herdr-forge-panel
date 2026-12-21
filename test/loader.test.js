@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Loader } from "../mod/loader.js";
+import { Loader } from "../mods/gh-status/loader.js";
 
 // loads that resolve when the test says so
 function deferred() {

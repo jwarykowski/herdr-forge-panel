@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_ROWS, emptyState, entries, nextSort } from "../mod/rows.js";
-import { NO_FORGE, NO_REMOTE } from "../mod/util.js";
+import { MAX_ROWS, emptyState, entries, nextSort } from "../mods/gh-status/rows.js";
+import { NO_FORGE, NO_REMOTE } from "../mods/gh-status/util.js";
 
 const item = (kind, id, status = "pass", updated = "") => ({ kind, id: String(id), status, updated });
 const ids = (rows) => rows.filter((r) => r.type === "item").map((r) => r.item.id);

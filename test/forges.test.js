@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldTasks, forges, ghMerge, ghRollup, group } from "../mod/forges.js";
-import { NO_FORGE, NO_REMOTE } from "../mod/util.js";
+import { foldTasks, forges, ghMerge, ghRollup, group } from "../mods/gh-status/forges.js";
+import { NO_FORGE, NO_REMOTE } from "../mods/gh-status/util.js";
 
 // a fake herdr exec: replies are matched on "cmd arg arg…" prefixes, first match wins
 function fakeExec(replies) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alerts, snapshot, unseen } from "../mod/changes.js";
+import { alerts, snapshot, unseen } from "../mods/gh-status/changes.js";
 
 const pr = (id, status, mine = true) => ({ key: `pr${id}`, kind: "pr", title: `#${id} t`, status, mine });
 const run = (id, status, mine = true) => ({ key: `run${id}`, kind: "run", title: `ci · ${id}`, branch: "b", status, mine });
