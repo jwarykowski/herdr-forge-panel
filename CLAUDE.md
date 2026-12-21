@@ -8,6 +8,7 @@ herdr-app mod `gh-status`: a side panel, plain ES modules, no dependencies, no b
 - `make coverage`: the same, with coverage of `mods/gh-status/`
 - `make install`: tests, copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status`, runs `herdr-app check`
 - after installing, `herdr-app status | jq -c .errors` must print `[]`
+- `make preview`: renders `preview/card.html` to `preview.png` (herdr.dev's card) with headless Chrome (`CHROME=` to point at it); made-up data only, and update the card when the panel's look changes
 
 ## code
 

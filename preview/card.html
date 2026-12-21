@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- preview.png for herdr.dev; made-up data only. Render with `make preview`. -->
+<html lang="en"><head><meta charset="utf-8"><title>GitHub Panel</title><style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1200px;height:760px;background:#0b0c0e;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.card{position:absolute;left:18px;top:18px;width:1164px;height:724px;border-radius:16px;overflow:hidden;background:linear-gradient(160deg,#f1f4f9 0%,#e2e8f1 60%,#d3dce8 100%)}
+.card::before{content:"";position:absolute;inset:0;clip-path:polygon(64% 0,100% 0,100% 100%,40% 100%);background:linear-gradient(170deg,#dde4ee 0%,#bccadc 100%)}
+.copy{position:absolute;left:70px;top:0;bottom:0;width:430px;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:88px;line-height:.98;font-weight:700;letter-spacing:-.025em;color:#14263c}
+.copy p{margin-top:30px;font-size:29px;line-height:1.3;color:#3b4d64;letter-spacing:-.005em}
+.panel{position:absolute;right:58px;top:50%;transform:translateY(-50%);width:400px;zoom:1.3;background:#111214;border-radius:8px;box-shadow:0 30px 70px rgba(20,38,60,.35),0 2px 6px rgba(20,38,60,.2);color:#e4e5e7;font-size:12.5px;overflow:hidden}
+.i{width:14px;height:14px;flex:none;color:#8a8d93}
+.hdr{height:32px;padding:0 14px;display:flex;align-items:center;gap:7px}
+.hdr .name{font-weight:500}
+.hdr .repo{font-size:11px;color:#8a8d93}
+.sp{flex:1}
+.chip{font-size:10.5px;color:#8a8d93;border:1px solid #2a2c30;border-radius:4px;padding:1px 6px}
+.ago{font-size:11px;color:#62656b}
+.list{padding:2px 6px 6px}
+.part{display:flex;align-items:center;gap:8px;padding:8px 8px 4px;font-weight:600}
+.part .i{width:13px;height:13px;color:#e4e5e7}
+.part + .part,.list .rule{border-top:1px solid #26282c;margin-top:6px;padding-top:10px}
+.pill{font-size:10.5px;font-weight:400;color:#8a8d93;background:#1e2023;border-radius:8px;padding:0 6px}
+.sec{display:flex;padding:7px 8px 3px 29px;font-size:10.5px;font-weight:500;letter-spacing:.03em;color:#8a8d93;text-transform:uppercase}
+.sec span:last-child{margin-left:auto;padding-right:6px;color:#62656b}
+.row{position:relative;border-radius:6px;padding:3px 8px}
+.row.sel{background:#232528}
+.row.sel::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:1px;background:#6ea8fe}
+.top{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.g{width:12px;text-align:center;font-size:12px;flex:none;position:relative}
+.dot::after{content:"";position:absolute;left:-2px;top:0;width:5px;height:5px;border-radius:50%;background:#6ea8fe}
+.title{overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:10.5px;color:#6ea8fe}
+.det{padding-left:20px;font-size:11px;color:#62656b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fail{color:#f0746b}.pass{color:#7fcf8c}.run{color:#e2bf72}.none{color:#62656b}
+.foot{display:flex;padding:6px 14px;border-top:1px solid #26282c;font-size:11px;color:#62656b}
+.metric{display:flex;align-items:baseline;gap:8px;padding:4px 8px 4px 29px}
+.metric .v{margin-left:auto;font-weight:600}
+.metric .c{font-size:11px;width:44px;text-align:right}
+.bars{display:flex;align-items:flex-end;gap:2px;height:16px;margin:2px 8px 4px 29px}
+.bars i{flex:1;background:#3a3d42;border-radius:1px}
+.bars i:last-child{background:#8a8d93}
+</style></head>
+<body><div class="card">
+<div class="copy"><h1>GitHub<br>Panel</h1><p>Pull requests and runs for the repo you’re in, merge readiness at a glance.</p></div>
+<div class="panel">
+<div class="hdr"><svg class="i" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg><span class="name">GitHub ↗</span><span class="repo">acme/web-app</span><span class="sp"></span><svg class="i" style="width:12px;height:12px"   class="lucide lucide-bell"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+</svg><span class="chip">sort: attention ▾</span><span class="ago">just now</span></div>
+<div class="list">
+<div class="part"><svg class="i" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"/></svg><span>Pull requests</span><span class="pill">3</span></div>
+<div class="sec"><span>My pull requests</span><span>2</span></div>
+<div class="row"><div class="top"><span class="g fail dot">✕</span><span class="title">#142 fix login redirect</span><span class="tag">this branch</span></div><div class="det">2d · +240 −12 · 1 approval · checks fail</div></div>
+<div class="row"><div class="top"><span class="g pass">✓</span><span class="title">#139 add dark mode toggle</span></div><div class="det">5d · +88 −20 · 2 approvals · checks pass · mergeable</div></div>
+<div class="sec"><span>Review requested</span><span>1</span></div>
+<div class="row sel"><div class="top"><span class="g run">◐</span><span class="title">#144 bump node to 24</span></div><div class="det">sam · 3h · +6 −6 · checks running</div></div>
+<div class="part"><svg class="i" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M0 1.75C0 .784.784 0 1.75 0h3.5C6.216 0 7 .784 7 1.75v3.5A1.75 1.75 0 0 1 5.25 7H4v4a1 1 0 0 0 1 1h4v-1.25C9 9.784 9.784 9 10.75 9h3.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 14.25 16h-3.5A1.75 1.75 0 0 1 9 14.25v-.75H5A2.5 2.5 0 0 1 2.5 11V7h-.75A1.75 1.75 0 0 1 0 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Zm9 9a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"/></svg><span>Actions</span><span class="pill">2</span></div>
+<div class="sec"><span>Runs on your branches</span><span>1</span></div>
+<div class="row"><div class="top"><span class="g fail dot">✕</span><span class="title">CI · fix login redirect</span></div><div class="det">feature/login · 12m</div></div>
+<div class="sec"><span>Runs on main</span><span>1</span></div>
+<div class="row"><div class="top"><span class="g pass">✓</span><span class="title">Deploy · add dark mode toggle</span></div><div class="det">main · 2h</div></div>
+</div>
+<div class="foot"><span>? shortcuts</span><span class="sp"></span><span>loaded 1.2s</span></div>
+</div></div></body></html>
