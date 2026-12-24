@@ -7,6 +7,7 @@ const FJ = `
 f="$HOME/Library/Application Support/forgejo-cli.forgejo-cli/keys.json"
 [ -r "$f" ] || f="\${XDG_DATA_HOME:-$HOME/.local/share}/forgejo-cli/keys.json"
 [ -r "$f" ] || exit 3
+for p in jq curl; do command -v "$p" >/dev/null 2>&1 || { echo "$p isn't installed" >&2; exit 5; }; done
 if [ "$1" = hosts ]; then exec jq -c '{hosts: (.hosts | keys), aliases: (.aliases // {})}' "$f"; fi
 header=$(jq -er --arg h "$2" '"Authorization: token " + .hosts[$h].token' "$f") || exit 4
 printf '%s\\n' "$header" | curl -fsS --max-time 15 -H @- "https://$2/api/v1$3"`;
@@ -14,8 +15,17 @@ printf '%s\\n' "$header" | curl -fsS --max-time 15 -H @- "https://$2/api/v1$3"`;
 const fjStatus = { success: "pass", failure: "fail", error: "fail", pending: "pending", running: "pending", waiting: "pending", blocked: "pending" };
 const ghBucket = { pass: "pass", fail: "fail", pending: "pending", skipping: "none", cancel: "fail" };
 const firstLine = (s) => s.trim().split("\n")[0];
+// curl's -f errors, in words
+const refused = { 401: "refused the token (401). Run fj auth login, then r", 403: "won't let this token read the repo (403)", 404: "has no such repo, or the token can't see it (404)" };
+export function curlError(stderr, host) {
+  const said = firstLine(stderr), status = /error: (\d{3})\b/.exec(said)?.[1];
+  if (status) return Object.assign(new Error(`${host} ${refused[status] ?? `answered ${status}`}`), { status: Number(status) });
+  return new Error(/^curl: \((?:5|6|7|28|35)\)/.test(said) ? `Can't reach ${host}` : said);
+}
 // forgejo status calls per refresh: the first this many pull requests
 const STATUS_PRS = 10;
+const PAGE = 40, MAX_PAGES = 5;
+const PR_FIELDS = "number,title,author,headRefName,isDraft,reviewDecision,latestReviews,mergeable,mergeStateStatus,additions,deletions,statusCheckRollup,url,createdAt,updatedAt";
 
 // conflicts, behind the base branch, blocked by its rules, or mergeable; UNKNOWN (not computed yet) says nothing
 export const ghMerge = (p) => p.mergeable === "CONFLICTING" || p.mergeStateStatus === "DIRTY" ? "conflicts"
@@ -63,15 +73,19 @@ export function group(repo, now = Date.now()) {
 }
 
 export function forges(exec) {
+  // exec rejects when a program can't start
+  const start = (cmd, args, opts) => exec(cmd, args, opts).catch((e) => { throw new Error(`Couldn't run ${cmd}: ${e.message ?? e}`); });
+
   async function gh(args, cwd, timeout = 20000) {
-    const r = await exec("gh", args, { cwd, timeout });
+    const r = await start("gh", args, { cwd, timeout });
     if (r.code !== 0) throw new Error(firstLine(r.stderr || r.stdout));
     return r.stdout;
   }
 
   async function fj(mode, host = "", path = "") {
-    const r = await exec("sh", ["-c", FJ, "sh", mode, host, path], { timeout: 20000 });
-    if (r.code !== 0) throw new Error(r.code === 3 ? "forgejo-cli isn't signed in" : firstLine(r.stderr || `forgejo api ${path} failed`));
+    const r = await start("sh", ["-c", FJ, "sh", mode, host, path], { timeout: 20000 });
+    if (r.code === 3) throw Object.assign(new Error("forgejo-cli isn't signed in"), { signedOut: true });
+    if (r.code !== 0) throw curlError(r.stderr || `forgejo api ${path} failed`, host);
     return JSON.parse(r.stdout);
   }
 
@@ -79,16 +93,24 @@ export function forges(exec) {
   const logins = {}, repos = {};
   const once = (cache, key, read) => (cache[key] ??= read().catch((e) => { delete cache[key]; throw e; }));
 
+  // a section that may fail without taking the rest with it: its error is kept in problems
+  const part = (name, problems, reading, fallback) => reading.catch((e) => { problems.push(`${name}: ${e.message}`); return fallback; });
+
   async function github(root) {
-    const [repo, login, prs, review, runs] = await Promise.all([
+    const problems = [], list = (...args) => gh(["pr", "list", "--limit", String(PAGE), ...args, "--json", PR_FIELDS], root).then(JSON.parse);
+    const [repo, login, open, mine, review, runs] = await Promise.all([
       once(repos, root, () => gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef,url"], root).then(JSON.parse)),
       once(logins, "github", () => gh(["api", "user", "--jq", ".login"], root).then((s) => s.trim())),
-      gh(["pr", "list", "--limit", "40", "--json", "number,title,author,headRefName,isDraft,reviewDecision,latestReviews,mergeable,mergeStateStatus,additions,deletions,statusCheckRollup,url,createdAt,updatedAt"], root).then(JSON.parse),
-      gh(["pr", "list", "--limit", "40", "--search", "review-requested:@me", "--json", "number"], root).then(JSON.parse),
-      gh(["run", "list", "--limit", "40", "--json", "databaseId,workflowName,displayTitle,headBranch,status,conclusion,createdAt,url"], root).then(JSON.parse),
+      list(),
+      // yours and those waiting on you, however many newer ones there are
+      part("Your pull requests", problems, list("--search", "author:@me"), []),
+      part("Review requests", problems, list("--search", "review-requested:@me"), []),
+      part("Actions", problems, gh(["run", "list", "--limit", "40", "--json", "databaseId,workflowName,displayTitle,headBranch,status,conclusion,createdAt,url"], root).then(JSON.parse), []),
     ]);
     const wanted = new Set(review.map((p) => p.number));
+    const prs = [...new Map([...review, ...mine, ...open].map((p) => [p.number, p])).values()];
     return {
+      problems,
       forge: "github", name: repo.nameWithOwner, url: repo.url, main: repo.defaultBranchRef?.name, login,
       prs: prs.map((p) => ({
         id: String(p.number), title: p.title, author: p.author?.login, branch: p.headRefName, url: p.url, updated: p.updatedAt ?? "", at: p.createdAt,
@@ -103,15 +125,27 @@ export function forges(exec) {
 
   async function forgejo(host, path) {
     const api = (p) => fj("api", host, p);
-    const pulls = api(`/repos/${path}/pulls?state=open&limit=40`);
+    const problems = [];
+    // every page up to 200, so your own older ones are there
+    const pulls = (async () => {
+      const all = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const got = await api(`/repos/${path}/pulls?state=open&limit=${PAGE}${page > 1 ? `&page=${page}` : ""}`);
+        all.push(...got);
+        if (got.length < PAGE) break;
+      }
+      return all;
+    })();
     const [login, repo, prs, tasks, statuses] = await Promise.all([
       once(logins, host, () => api("/user").then((u) => u.login)),
-      api(`/repos/${path}`), pulls, api(`/repos/${path}/actions/tasks?limit=50`),
+      api(`/repos/${path}`), pulls,
+      // a repo with Actions off answers 404: no runs, nothing wrong
+      part("Actions", problems, api(`/repos/${path}/actions/tasks?limit=50`).catch((e) => { if (e.status === 404) return { workflow_runs: [] }; throw e; }), { workflow_runs: [] }),
       // a status call per pr: only the first 10
       pulls.then((list) => Promise.all(list.slice(0, STATUS_PRS).map((p) => api(`/repos/${path}/commits/${p.head.sha}/status`).catch(() => null)))),
     ]);
     return {
-      forge: "forgejo", name: repo.full_name, url: repo.html_url, main: repo.default_branch, login, fj: { host, path },
+      problems, forge: "forgejo", name: repo.full_name, url: repo.html_url, main: repo.default_branch, login, fj: { host, path },
       prs: prs.map((p, i) => {
         return {
           id: String(p.number), title: p.title, author: p.user?.login, branch: p.head?.ref, url: p.html_url, updated: p.updated_at ?? "", sha: p.head?.sha,
@@ -129,7 +163,7 @@ export function forges(exec) {
   async function load(dir) {
     const started = Date.now();
     const [top, origin, branch] = await Promise.all(["rev-parse --show-toplevel", "remote get-url origin", "branch --show-current"]
-      .map((args) => exec("git", args.split(" "), { cwd: dir })));
+      .map((args) => start("git", args.split(" "), { cwd: dir })));
     const root = top.stdout.trim();
     if (!root) throw new Error("Not a git repo");
     if (!origin.stdout.trim()) throw new Error(NO_REMOTE);
@@ -138,13 +172,14 @@ export function forges(exec) {
     let repo;
     if (remote.host === "github.com") repo = await github(root);
     else {
-      // signed-in hosts, read once per process (a failed read is retried next time)
-      const known = (hosts ??= await fj("hosts").catch(() => null)) ?? { hosts: [], aliases: {} };
-      const host = known.aliases[remote.host] ?? remote.host;
-      if (!known.hosts.includes(host)) throw new Error(NO_FORGE);
+      // signed-in hosts, kept once read; read again for a host that isn't there, which may have signed in since
+      const find = () => { const host = hosts?.aliases[remote.host] ?? remote.host; return hosts?.hosts.includes(host) ? host : null; };
+      if (!find()) hosts = await fj("hosts").catch((e) => { if (e.signedOut) return null; throw e; });
+      const host = find();
+      if (!host) throw new Error(NO_FORGE);
       repo = await forgejo(host, remote.path);
     }
-    return { root, branch: branch.stdout.trim() || null, forge: repo.forge, name: repo.name, url: repo.url, fj: repo.fj, at: Date.now(), took: Date.now() - started, groups: group(repo) };
+    return { root, problem: repo.problems.join(" · ") || null, branch: branch.stdout.trim() || null, forge: repo.forge, name: repo.name, url: repo.url, fj: repo.fj, at: Date.now(), took: Date.now() - started, groups: group(repo) };
   }
 
   // the checks behind an item, failing first: [{ name, status, detail, url }]
@@ -152,7 +187,7 @@ export function forges(exec) {
     let list;
     if (ctx.forge === "github" && item.kind === "pr") {
       // gh pr checks exits non-zero while checks fail or wait, so read stdout either way
-      const r = await exec("gh", ["pr", "checks", item.id, "--json", "name,bucket,link,workflow,description"], { cwd: ctx.root, timeout: 20000 });
+      const r = await start("gh", ["pr", "checks", item.id, "--json", "name,bucket,link,workflow,description"], { cwd: ctx.root, timeout: 20000 });
       if (!r.stdout.trim()) throw new Error(firstLine(r.stderr || "no checks"));
       list = JSON.parse(r.stdout).map((c) => ({ name: c.workflow ? `${c.workflow} / ${c.name}` : c.name, status: ghBucket[c.bucket] ?? "none", detail: c.description ?? "", url: c.link }));
     } else if (ctx.forge === "github") {

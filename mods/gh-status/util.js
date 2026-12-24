@@ -2,6 +2,7 @@
 
 export const NO_FORGE = "No GitHub or Forgejo remote";
 export const NO_REMOTE = "No origin remote";
+export const ELSEWHERE = "This terminal is on another machine";
 export const FAILED = ["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"];
 export const rank = { fail: 0, pending: 1, pass: 2, none: 3 };
 export const statusGlyph = { fail: "✕", pass: "✓", pending: "◐", none: "·" };
@@ -29,10 +30,13 @@ export function summary(statuses) {
 export const runStatus = (status, conclusion) =>
   status !== "completed" ? "pending" : conclusion === "success" ? "pass" : FAILED.includes(String(conclusion).toUpperCase()) ? "fail" : "none";
 
-// git@host:o/r.git, ssh://git@host:22/o/r.git, https://host/o/r(.git)
+// git@host:o/r.git, ssh://git@host:22/o/r.git, https://host/o/r(.git); an https port is part of the host,
+// an ssh one says nothing about the API's, and ssh.github.com is GitHub's ssh over 443
 export function parseRemote(url) {
-  const m = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/](.+?)(?:\.git)?\/?$/.exec(url.trim());
-  return m ? { host: m[1], path: m[2] } : null;
+  const m = /^(?:([a-z+]+):\/\/)?(?:[^@/]+@)?([^/:]+)(:\d+)?[:/](.+?)(?:\.git)?\/?$/.exec(url.trim());
+  if (!m) return null;
+  const host = m[2] === "ssh.github.com" ? "github.com" : m[2];
+  return { host: m[1] === "https" && m[3] && m[3] !== ":443" ? host + m[3] : host, path: m[4] };
 }
 
 // newest run per workflow and branch (runs arrive newest first)
@@ -57,7 +61,7 @@ export function readiness(p) {
 export const size = (additions, deletions) => (Number.isFinite(additions) && Number.isFinite(deletions) ? `+${additions} −${deletions}` : "");
 
 const statusWord = { fail: "failing", pass: "passing", pending: "pending", none: "no status" };
-export const markdown = (item) => `[${item.title}](${item.url}) — ${statusWord[item.status] ?? item.status}`;
+export const markdown = (item) => `[${String(item.title).replace(/[\\[\]]/g, "\\$&")}](${item.url}) — ${statusWord[item.status] ?? item.status}`;
 
 // local "2026-01-02 15:04" for a relative time's tooltip
 export function exact(at) {

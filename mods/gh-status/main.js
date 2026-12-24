@@ -1,13 +1,13 @@
 // Forge panel for the focused pane's repo (GitHub through gh, Forgejo through its API with
 // forgejo-cli's login): your pull requests, reviews waiting on you, drafts, other open ones, and
 // the latest runs on your branches and the default branch. Lives in the right panel stack as
-// the "github" block; ctrl+b g shows it. ? lists the keys: j/k move, enter quick actions, a ask AI, o open, O the repo, s sort,
+// the "github" block. ? lists the keys: j/k move, enter quick actions, a ask AI, o open, O the repo, s sort,
 // / filter, y copy, R rerun, n notify, r refresh. Each repo loads once, when first shown; r reloads it. The same mod, opened with
 // props.part = "actions", is the quick actions dialog.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, ScrollHandle, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, layout, theme, window, run, props, openOverlay, closeOverlay, shared, nextCommand, knownAgents, notify, checking, settings } from "herdr";
-import { exact, keyAction, seconds, statusGlyph, typeFilter, updatedAgo } from "./util.js";
+import { ELSEWHERE, exact, keyAction, seconds, statusGlyph, typeFilter, updatedAgo } from "./util.js";
 import { Loader } from "./loader.js";
 import { forges } from "./forges.js";
 import { PARTS, SORTS, emptyState, entries, nextSort } from "./rows.js";
@@ -15,7 +15,7 @@ import { actions } from "./actions.js";
 import { alerts, snapshot, unseen } from "./changes.js";
 
 const MOD = "gh-status";
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 // [default keys, action, what it does]; keys.json "mod:gh-status" bindings to "gh-status.<action>" add to them
 const KEYS = [
   [["j", "down"], "down", "Next row"],
@@ -61,6 +61,12 @@ function focusedPane() {
 function cwd() {
   const { f, pane } = focusedPane();
   return pane?.cwd || f?.cwd || spaces().find((s) => s.active)?.folder || null;
+}
+
+// the machine the focused terminal is on, null for this one: its paths mean nothing here
+function machine() {
+  const f = focused();
+  return spaces().find((s) => (f?.space ? s.id === f.space : s.active))?.machine ?? null;
 }
 
 const branch = () => focusedPane().pane?.branch ?? null;
@@ -266,7 +272,7 @@ export default class ForgePanel extends View {
     const has = this.handle.is_focused();
     if (has) this.focusedAt = now;
     if (has !== this.hasFocus) { this.hasFocus = has; cx.notify(); }
-    // ctrl+b g on an open panel: focus it, or close it when it was focused just before the prefix
+    // the panel key on an open panel: focus it, or close it when it was focused just before the prefix
     const sig = shared(`${MOD}.focus`);
     if (sig !== this.focusSeen) {
       this.focusSeen = sig;
@@ -290,6 +296,8 @@ export default class ForgePanel extends View {
   async poll(root, cx) {
     try {
       const data = await forge.load(root);
+      // half an answer would report the missing half as news next time
+      if (data.problem) return;
       if (this.loader.put(marked(data)) !== false) cx.notify();
       for (const a of alerts(this.baseline.get(root), data.groups)) notify({ title: a.title, body: `${data.name}: ${a.body}`, level: a.level });
       this.baseline.set(root, snapshot(data.groups));
@@ -314,27 +322,28 @@ export default class ForgePanel extends View {
 
   selectable(all = this.entries()) { return all.filter((e) => e.type === "item" || e.type === "more"); }
 
-  get data() { return this.loader?.data ?? null; }
-  get error() { return this.loader?.error ?? null; }
+  get data() { return machine() ? null : this.loader?.data ?? null; }
+  get error() { return machine() ? ELSEWHERE : this.loader?.error ?? null; }
   get loading() { return this.loader?.loading ?? false; }
   get dir() { return this.loader?.dir ?? null; }
   cached(dir) { return this.loader.cached(dir); }
 
   tick(cx) {
-    if (!shown()) return;
+    if (!shown() || machine()) return;
     const moved = this.loader.focus(cwd());
     if (moved === "load") this.refresh(cx);
     else if (moved || (this.data && updatedAgo(this.data.at) !== this.shownAgo)) cx.notify(); // the label moves once a minute
   }
 
   refresh(cx, dir = cwd()) {
+    if (machine()) return;
     const seq = this.loader.begin(dir);
     if (seq === null) return;
     cx.spawn(async (cx) => {
       const before = this.data;
       await this.loader.finish(seq, dir);
       // a fresh load fades in: one frame hidden, then the transition runs to shown
-      if (this.data && this.data !== before) { saw(this.data); this.hidden = true; cx.notify(); await cx.sleep(16); this.hidden = false; }
+      if (this.data && this.data !== before) { if (!this.data.problem) saw(this.data); this.hidden = true; cx.notify(); await cx.sleep(16); this.hidden = false; }
       cx.notify();
     });
     cx.notify();
@@ -459,7 +468,7 @@ export default class ForgePanel extends View {
     const t = theme();
     if (this.actions) return this.actions.render(t);
     // another folder: its cached repo at once, else a spinner until tick() loads it (render can't)
-    const dir = cwd(), elsewhere = shown() && dir !== this.dir;
+    const dir = cwd(), elsewhere = !machine() && shown() && dir !== this.dir;
     const data = elsewhere ? this.cached(dir) ?? null : this.data;
     const stale = elsewhere && !data;
     const starting = stale || (!this.data && !this.error);
@@ -503,6 +512,7 @@ export default class ForgePanel extends View {
         : div().flex_1().min_h(0).relative()
           .child(v_flex().id("forge-list").absolute().inset_0().overflow_y_scroll().track_scroll(this.scroll).p(6)
             .opacity(this.hidden ? 0 : 1).transition("opacity", { duration: 220, easing: "ease-out" })
+            .when(Boolean(data?.problem), (el) => el.child(div().px(8).py(4).text_size(11).text_color(t.ansi1).child(data.problem)))
             .children(body)
             .when(!body.length, (el) => el.child(div().p(8).text_color(empty.alarm ? t.ansi1 : t.dim).child(empty.text))))
           .child(Scrollbar.vertical("forge-list").absolute().inset_0()))

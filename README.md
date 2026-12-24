@@ -27,7 +27,7 @@ Off by default. `n` turns them on for the repo shown (a bell appears in the head
 
 ## using it
 
-- `ctrl+b g` shows the panel (with the dotfiles layout); `?` lists its shortcuts
+- show the panel with the key you bound to it (see [install](#install)); `?` lists its shortcuts
 - each repo loads once, the first time the panel shows it; `r` reloads
 - `/` filters rows by title, branch or author; `enter` keeps the filter, `Esc` clears it
 - `y` copies the row as markdown: `[title](url) — status`
@@ -65,17 +65,23 @@ Each action has a name (`gh-status.<action>`: `down`, `up`, `actions`, `open`, `
 - Forgejo's API has no Actions re-run, and its job log endpoints 404 on Forgejo 16 for the task ids the panel reads, so `R` and the log tail are GitHub-only
 - Forgejo pull requests show conflicts and size, but no approvals, "needs rebase" or "blocked" (`/pulls` doesn't say)
 - re-running writes to GitHub, so it asks first, then runs `gh run rerun <id> --failed` in a new tab; everything else is read-only
-- up to 40 open pull requests are loaded
+- the 40 newest open pull requests on GitHub, plus up to 40 of yours and 40 waiting on your review; the 200 newest on Forgejo
+- in a fork, GitHub's pull requests come from the repo `gh` picks (`gh repo set-default` changes it), which may not be `origin`
+- GitHub means github.com: GitHub Enterprise and ssh host aliases such as `github.com-work` aren't recognised
+- only repos on this machine: a terminal on another one says so
+- when one section fails to load, the others still show and the panel says what failed
 
 ## install
 
-From a clone:
+Needs herdr-app (made and tested on 0.1.21). Node.js 22 or later is only for the tests.
 
 ```sh
+git clone https://code.warykowski.io/jwarykowski/herdr-forge-panel.git
+cd herdr-forge-panel
 make install
 ```
 
-This runs the tests, copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status` (real files: herdr-app won't follow a symlinked mod's relative imports) and runs `herdr-app check` on it. By hand, copy the `mods/gh-status/` folder there yourself.
+This copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status` (real files: herdr-app won't follow a symlinked mod's relative imports) and runs `herdr-app check` on it. By hand, copy the `mods/gh-status/` folder there yourself.
 
 Then:
 
@@ -91,8 +97,10 @@ Then:
    ```
 
    If the layout already has a `panel-body` stack, add just the `github` block to it.
-3. Show it: `herdr-app do layout.select '{"stack": "panel-body", "child": "github"}'`, then `herdr-app do layout.show '{"id": "panel"}'`. For a key, bind a script that runs those two and, when the panel is already shown, sets the shared value `gh-status.focus` to `Date.now()`: the panel then takes focus, or hides itself if it already had it.
+3. Bind a key to show and hide it, in the `global` section of `keys.json`: `"ctrl-shift-g": "layout.toggle:panel"`. The panel takes the keyboard when it opens. If its stack holds other blocks too, pick this one first: `herdr-app do layout.select '{"stack": "panel-body", "child": "github"}'`.
 4. `herdr-app status | jq -c .errors` prints `[]` when it loaded cleanly.
+
+To update, `git pull` and `make install` again. To uninstall, take the `github` block out of your layout and the `mod:gh-status` section and your key out of `keys.json`, then delete `~/.config/herdr-app/mods/gh-status`.
 
 The panel reaches the network and runs programs: see the setup section above for what it reads. [RECIPE.md](RECIPE.md) describes the build in full, for an agent adding it to a setup or rebuilding it.
 
@@ -114,3 +122,7 @@ make coverage   # the same, with line and branch coverage of mods/gh-status/
 ```
 
 `main.js` (the view) imports herdr-app's runtime, so the tests cover everything else.
+
+## licence
+
+[MIT](LICENSE)

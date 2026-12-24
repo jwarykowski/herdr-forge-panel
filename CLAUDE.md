@@ -6,7 +6,7 @@ herdr-app mod `gh-status`: a side panel, plain ES modules, no dependencies, no b
 
 - `make test`: node:test over `test/`
 - `make coverage`: the same, with coverage of `mods/gh-status/`
-- `make install`: tests, copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status`, runs `herdr-app check`
+- `make install`: copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status`, runs `herdr-app check`
 - after installing, `herdr-app status | jq -c .errors` must print `[]`
 - `make preview`: renders `preview/card.html` to `preview.png` (herdr.dev's card) with headless Chrome (`CHROME=` to point at it); made-up data only, and update the card when the panel's look changes
 
@@ -36,4 +36,4 @@ When the mod changes, keep `RECIPE.md`, `keys.json` and the README's install sec
 ## safety
 
 - Never print, log or pass the Forgejo token in argv; it goes to curl as a header on stdin.
-- keep `.github/workflows/pull-request.yml` passing: it runs `node --test test/`
+- keep `.github/workflows/pull-request.yml` passing: it runs `node --test`

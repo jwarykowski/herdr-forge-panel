@@ -7,6 +7,9 @@ test("parseRemote reads ssh, scp-style and https remotes", () => {
   assert.deepEqual(parseRemote("https://code.example.org/me/dots.git"), { host: "code.example.org", path: "me/dots" });
   assert.deepEqual(parseRemote("ssh://git@host.example:2222/o/r.git"), { host: "host.example", path: "o/r" });
   assert.deepEqual(parseRemote("https://github.com/acme/widget"), { host: "github.com", path: "acme/widget" });
+  assert.deepEqual(parseRemote("ssh://git@ssh.github.com:443/acme/widget.git"), { host: "github.com", path: "acme/widget" });
+  assert.deepEqual(parseRemote("https://code.example.org:3000/me/dots.git"), { host: "code.example.org:3000", path: "me/dots" });
+  assert.equal(parseRemote("https://code.example.org:443/me/dots").host, "code.example.org");
   assert.equal(parseRemote(""), null);
 });
 
@@ -78,6 +81,7 @@ test("size, markdown, seconds and exact times", () => {
   assert.equal(markdown({ title: "#3 x", url: "u", status: "pass" }), "[#3 x](u) — passing");
   assert.equal(markdown({ title: "ci", url: "u", status: "odd" }), "[ci](u) — odd");
   assert.equal(markdown({ title: "ci", url: "u", status: "none" }), "[ci](u) — no status");
+  assert.equal(markdown({ title: "x](evil) [y", url: "u", status: "pass" }), "[x\\](evil) \\[y](u) — passing");
   assert.equal(seconds(4210), "4.2s");
   const at = new Date(2026, 0, 2, 3, 4).getTime();
   assert.equal(exact(at), "2026-01-02 03:04");

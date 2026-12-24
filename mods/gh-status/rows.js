@@ -1,5 +1,5 @@
 // The panel's rows from its sections: a part per kind, section headers, items and show more/less.
-import { NO_FORGE, NO_REMOTE, rank } from "./util.js";
+import { ELSEWHERE, NO_FORGE, NO_REMOTE, rank } from "./util.js";
 
 export const MAX_ROWS = 5;
 export const SORTS = ["attention", "updated", "number"];
@@ -40,6 +40,7 @@ export function entries(groups, sort, expanded, { filter = "", branch = null } =
 const hints = {
   [NO_FORGE]: `${NO_FORGE}. The panel reads origin: github.com through gh, or a Forgejo host signed in with fj auth login.`,
   [NO_REMOTE]: `${NO_REMOTE}. Add one (git remote add origin <url>) on GitHub or a Forgejo host fj is signed in to.`,
+  [ELSEWHERE]: `${ELSEWHERE}. The panel reads repos on this one only.`,
   "Not a git repo": "Not a git repo. Focus a terminal inside one to see its pull requests and runs.",
   "forgejo-cli isn't signed in": "forgejo-cli isn't signed in. Run fj auth login, then r.",
 };

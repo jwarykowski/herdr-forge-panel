@@ -9,16 +9,16 @@ endif
 .PHONY: test coverage check install preview
 
 test:
-	node --test test/
+	node --test
 
 coverage:
-	node --test --experimental-test-coverage --test-coverage-include='mods/**' test/
+	node --test --experimental-test-coverage --test-coverage-include='mods/**'
 
 check:
 	herdr-app check mods/gh-status
 
 # real files, not links: herdr-app refuses a mod's relative imports through a symlink
-install: test
+install:
 	mkdir -p "$(DEST)"
 	cp mods/gh-status/*.js mods/gh-status/mod.json mods/gh-status/*.svg "$(DEST)/"
 	herdr-app check "$(DEST)"

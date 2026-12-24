@@ -1,0 +1,13 @@
+# changelog
+
+## 0.4.0
+
+- one section failing no longer blanks the panel: the rest shows, with what failed
+- a Forgejo repo with Actions off shows its pull requests
+- your own and requested pull requests show however many newer ones there are
+- signing in with `fj` takes effect on the next load
+- a missing `gh`, `jq` or `curl` is named
+- remotes through `ssh.github.com`, and Forgejo on another https port
+- a terminal on another machine says so
+- titles are escaped when copied as markdown
+- MIT licence; `make install` no longer needs Node.js

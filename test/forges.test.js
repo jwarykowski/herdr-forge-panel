@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldTasks, forges, ghMerge, ghRollup, group } from "../mods/gh-status/forges.js";
+import { execFile } from "node:child_process";
+import { mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { curlError, foldTasks, forges, ghMerge, ghRollup, group } from "../mods/gh-status/forges.js";
 import { NO_FORGE, NO_REMOTE } from "../mods/gh-status/util.js";
 
 // a fake herdr exec: replies are matched on "cmd arg arg…" prefixes, first match wins
@@ -173,6 +177,86 @@ test("load refuses remotes that aren't GitHub or a signed-in Forgejo", async () 
   await assert.rejects(forges(exec).load("/r"), { message: NO_FORGE });
 });
 
+const forgejoExec = (reply) => async (cmd, args) => {
+  if (cmd === "git") return { code: 0, stderr: "", stdout: args[0] === "remote" ? "git@code.example.org:me/dots.git\n" : args[0] === "rev-parse" ? "/r\n" : "" };
+  const out = reply(args[3], args[5]);
+  return typeof out === "string" ? { code: 0, stdout: out, stderr: "" } : { stdout: "", ...out };
+};
+const signedIn = json({ hosts: ["code.example.org"], aliases: {} });
+const http = (status) => ({ code: 22, stderr: `curl: (22) The requested URL returned error: ${status}\n` });
+const dots = (path) => (path === "/user" ? json({ login: "me" }) : path === "/repos/me/dots" ? json({ full_name: "me/dots", default_branch: "main" })
+  : path.startsWith("/repos/me/dots/pulls") ? json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3" }]) : json({ statuses: [] }));
+
+test("a Forgejo repo with Actions off still shows its pull requests; another failure says so", async () => {
+  const load = (status) => forges(forgejoExec((mode, path) => (mode === "hosts" ? signedIn : path.includes("/actions/") ? http(status) : dots(path)))).load("/r");
+  const off = await load(404);
+  assert.deepEqual([off.groups.map(([l]) => l), off.problem], [["My pull requests"], null]);
+  const broken = await load(500);
+  assert.deepEqual([broken.groups.map(([l]) => l), broken.problem], [["My pull requests"], "Actions: code.example.org answered 500"]);
+});
+
+test("Forgejo pull requests are read a page at a time, so older ones of yours are there", async () => {
+  const asked = [];
+  const data = await forges(forgejoExec((mode, path) => {
+    if (mode === "hosts") return signedIn;
+    if (!path.startsWith("/repos/me/dots/pulls")) return path.includes("/actions/") ? json({ workflow_runs: [] }) : dots(path);
+    asked.push(path);
+    const last = path.includes("page=2");
+    return json(Array.from({ length: last ? 1 : 40 }, (_, i) => ({ number: last ? 1 : 100 - i, title: "p", user: { login: last ? "me" : "ann" }, head: { ref: "f", sha: "abc" }, html_url: "u" })));
+  })).load("/r");
+  assert.deepEqual(asked, ["/repos/me/dots/pulls?state=open&limit=40", "/repos/me/dots/pulls?state=open&limit=40&page=2"]);
+  assert.deepEqual(data.groups.find(([l]) => l === "My pull requests")[1].map((i) => i.id), ["1"]);
+});
+
+test("signing in with fj takes effect on the next load", async () => {
+  let hosts = { code: 3, stderr: "" }, reads = 0;
+  const f = forges(forgejoExec((mode, path) => (mode === "hosts" ? (reads++, hosts) : path.includes("/actions/") ? json({ workflow_runs: [] }) : dots(path))));
+  await assert.rejects(f.load("/r"), { message: NO_FORGE });
+  hosts = json({ hosts: ["other.example"], aliases: {} });
+  await assert.rejects(f.load("/r"), { message: NO_FORGE });
+  hosts = signedIn;
+  assert.equal((await f.load("/r")).name, "me/dots");
+  await f.load("/r");
+  assert.equal(reads, 3, "kept once the host is there");
+});
+
+test("a missing program is named, not taken for a missing remote", async () => {
+  const missing = forgejoExec(() => ({ code: 5, stderr: "jq isn't installed\n" }));
+  await assert.rejects(forges(missing).load("/r"), { message: "jq isn't installed" });
+  const noGh = async (cmd, args) => { if (cmd === "gh") throw new Error("not found"); return { code: 0, stderr: "", stdout: args[0] === "remote" ? "git@github.com:a/b\n" : "/r\n" }; };
+  await assert.rejects(forges(noGh).load("/r"), { message: "Couldn't run gh: not found" });
+});
+
+test("the Forgejo script itself names a missing jq", async () => {
+  const home = mkdtempSync(join(tmpdir(), "forge-"));
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(join(home, "forgejo-cli")); writeFileSync(join(home, "forgejo-cli", "keys.json"), "{}");
+  symlinkSync("/bin/sh", join(home, "sh"));
+  const real = (cmd, args) => (cmd === "git" ? Promise.resolve({ code: 0, stderr: "", stdout: "https://code.example.org/me/dots\n" })
+    : new Promise((resolve) => { execFile("/bin/sh", args, { env: { HOME: home, XDG_DATA_HOME: home, PATH: home } }, (e, stdout, stderr) => resolve({ code: e?.code ?? 0, stdout, stderr })); }));
+  await assert.rejects(forges(real).load("/r"), { message: "jq isn't installed" });
+});
+
+test("curlError puts curl's failures in words", () => {
+  assert.match(curlError("curl: (22) The requested URL returned error: 401", "h").message, /^h refused the token \(401\)/);
+  assert.equal(curlError("curl: (6) Could not resolve host: h", "h").message, "Can't reach h");
+  assert.equal(curlError("curl: (60) SSL certificate problem\nmore", "h").message, "curl: (60) SSL certificate problem");
+});
+
+test("on GitHub, your own and requested pull requests show past the newest 40, and failed runs don't hide them", async () => {
+  const of = (number, login) => ({ number, title: `t${number}`, author: { login }, headRefName: `b${number}`, statusCheckRollup: [], url: "u", createdAt: "2026-01-01T00:00:00Z" });
+  const { exec } = fakeExec([
+    ["git rev-parse", "/r\n"], ["git remote get-url", "ssh://git@ssh.github.com:443/acme/widget.git\n"], ["git branch", "g\n"],
+    ["gh repo view", json({ nameWithOwner: "acme/widget", defaultBranchRef: { name: "main" }, url: "u" })], ["gh api user", "me\n"],
+    ["gh pr list --limit 40 --search author", json([of(2, "me")])], ["gh pr list --limit 40 --search review", json([of(3, "ann")])],
+    ["gh pr list", json(Array.from({ length: 40 }, (_, i) => of(100 + i, "bob")))],
+    ["gh run list", { code: 1, stdout: "", stderr: "HTTP 502\n" }],
+  ]);
+  const data = await forges(exec).load("/r"), groups = Object.fromEntries(data.groups);
+  assert.deepEqual([groups["My pull requests"].map((i) => i.id), groups["Review requested"].map((i) => i.id)], [["2"], ["3"]]);
+  assert.equal(data.problem, "Actions: HTTP 502");
+});
+
 test("checks: GitHub pull request reads stdout even when gh exits non-zero", async () => {
   const { exec } = fakeExec([["gh pr checks", { code: 8, stdout: json([
     { name: "build", bucket: "pass", link: "l1", workflow: "ci", description: "" },
@@ -225,7 +309,7 @@ test("repo details and the login are read once per process; a failed read is tri
   const count = (prefix) => calls.filter((c) => c.line.startsWith(prefix)).length;
   assert.equal(count("gh api user"), 2, "retried once after failing, then kept");
   assert.equal(count("gh repo view"), 1);
-  assert.equal(count("gh pr list"), 6, "pull requests and runs still load every time");
+  assert.equal(count("gh pr list"), 9, "pull requests and runs still load every time");
 });
 
 test("ghMerge: conflicts, behind, up to date, or nothing while GitHub works it out", () => {
