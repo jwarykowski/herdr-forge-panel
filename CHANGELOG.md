@@ -1,5 +1,9 @@
 # changelog
 
+## 0.4.1
+
+- a repo loads while the window is covered, rather than saying there is no folder
+
 ## 0.4.0
 
 - one section failing no longer blanks the panel: the rest shows, with what failed

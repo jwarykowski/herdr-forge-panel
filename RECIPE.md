@@ -18,7 +18,7 @@ Text is 12.5px in `t.foreground` unless noted.
   - Selected row: `t.selected` background and a 2px `t.accent` bar on its left edge while the panel has focus; `t.hover` and no bar when it doesn't. Hover is `t.hover`.
   - "Show 3 more" / "Show less" (11px, `t.muted`, indented 20px) when a section has more than 5 rows.
   - Empty or error text in `t.dim` (unknown errors in `t.ansi1`), e.g. "Not a git repo. Focus a terminal inside one to see its pull requests and runs."
-- Footer, 1px `t.border` top, 11px `t.dim`: "? shortcuts" (hover `t.muted`), then `loaded 1.4s` and `v0.4.0` on the right.
+- Footer, 1px `t.border` top, 11px `t.dim`: "? shortcuts" (hover `t.muted`), then `loaded 1.4s` and `v0.4.1` on the right.
 - While a repo has nothing to show yet: a centred 22px spinner instead of the list.
 
 Dialog (560 x 560, `t.popover`, radius 8, 16px padding): the part icon with `Pull requests · acme/web-app` and "Esc"; the row's glyph, title and detail; a scrolling CHECKS (or JOBS) list of up to 8 with "N more", failing first; for a failed GitHub run, FAILED STEP LOG: the last 30 lines in the terminal font at 10.5px on `t.background`; then the action list, 28px rows with the key letter, label and a hint ("new tab", "asks first", "edit prompt").
@@ -40,7 +40,7 @@ Dialog (560 x 560, `t.popover`, radius 8, 16px padding): the part icon with `Pul
 - `main.js`: the view, both the panel and the dialog (the same mod opened with `props.part = "actions"`); the only file importing `herdr`, `gpui-kit` and `gpui-base`.
 - `forges.js`: loading from GitHub and Forgejo, sections, checks and log; `rows.js`: rows, show more, sort, filter, empty text; `actions.js`: dialog actions and prompts; `changes.js`: unseen rows and notify alerts; `loader.js`: which load wins and the per-repo cache; `util.js`: remote parsing, ages, glyphs, key handling, log tail.
 - Icons: `github.svg`, `forgejo.svg`, `git-pull-request.svg`, `workflow.svg`, `bell.svg`, all `currentColor`. The spinner is `mods/workspace-chrome/spinner.svg`.
-- `herdr` calls: `spaces`, `panes`, `focused`, `layout`, `theme`, `window`, `settings`, `props`, `exec`, `run` (`tab.new`, `layout.hide`, `gh-status.focus`), `openOverlay`/`closeOverlay`, `shared`, `nextCommand` (`focus` and the action names), `knownAgents`, `notify`, `checking`; `localStorage` for sort, AI tool, expanded sections, seen snapshots and the notify list.
+- `herdr` calls: `spaces`, `panes`, `focused`, `layout`, `theme`, `settings`, `props`, `exec`, `run` (`tab.new`, `layout.hide`, `gh-status.focus`), `openOverlay`/`closeOverlay`, `shared`, `nextCommand` (`focus` and the action names), `knownAgents`, `notify`, `checking`; `localStorage` for sort, AI tool, expanded sections, seen snapshots and the notify list.
 - Programs: `git` (`rev-parse --show-toplevel`, `remote get-url origin`, `branch --show-current`); `gh` (`repo view`, `api user`, `pr list --limit 40` three times: open, `author:@me` and `review-requested:@me`, `run list --limit 40`, `pr checks`, `run view --json jobs`, `run view --log-failed`); for Forgejo `sh`, `jq` and `curl` against `https://<host>/api/v1` with the token from forgejo-cli's `keys.json`.
 - Layout: a block in a `panel-body` stack with id `github`, e.g. `{ "id": "github", "type": "block", "content": { "mod": "gh-status" } }`.
 - `keys.json` (optional): a `mod:gh-status` section binding `ctrl-h/j/k/l` to `pane.go:left/down/up/right`; any key can be bound to `gh-status.<action>`.
@@ -51,7 +51,7 @@ Dialog (560 x 560, `t.popover`, radius 8, 16px padding): the part icon with `Pul
 - The forge comes from `origin`: `github.com` -> GitHub; any other host must be signed in with `fj auth login` (aliases honoured), else "No GitHub or Forgejo remote". A sign-in counts from the next load.
 - One section failing (Actions, say) leaves the rest: the panel shows "Actions: <why>" in `t.ansi1`, 11px, above the list, and neither the unseen dots nor the notify poll take that load as news. A Forgejo 404 for Actions only means they're off.
 - A terminal on another machine (its space's `machine` isn't null) shows "This terminal is on another machine": its paths mean nothing here.
-- "Shown" means the layout has a visible node `panel` whose `panel-body` stack's active child is `github`, and the window is visible. Other ids and nothing loads. Showing the panel and changing `gh-status.focus` is the user's own key binding's job, outside this mod.
+- "Shown" means the layout has a visible node `panel` whose `panel-body` stack's active child is `github`. Loads don't wait for the window to be visible: Wayland reports a covered one as not. Other ids and nothing loads. Showing the panel and changing `gh-status.focus` is the user's own key binding's job, outside this mod.
 - Limits: 40 newest pull requests on GitHub plus 40 yours and 40 awaiting your review, 200 on Forgejo (5 pages of 40), 40 GitHub runs, 50 Forgejo tasks, 15 Other open, 5 rows per section before show more, 8 checks in the dialog, 30 log lines; latest run per workflow and branch only; Forgejo check statuses only for the first 10 pull requests. Timeouts 20s (60s for the log), curl 15s.
 - Forgejo has no re-run or log tail, approvals, "needs rebase" or "blocked". GitHub mergeability may be empty until a reload.
 - `render()` runs often and `watch()` every 200ms: no I/O in either. Skip the notify timer when `checking()` is true.

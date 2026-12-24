@@ -6,7 +6,7 @@
 // props.part = "actions", is the quick actions dialog.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, ScrollHandle, TextareaState, Textarea } from "gpui-base";
-import { spaces, panes, focused, exec, layout, theme, window, run, props, openOverlay, closeOverlay, shared, nextCommand, knownAgents, notify, checking, settings } from "herdr";
+import { spaces, panes, focused, exec, layout, theme, run, props, openOverlay, closeOverlay, shared, nextCommand, knownAgents, notify, checking, settings } from "herdr";
 import { ELSEWHERE, exact, keyAction, seconds, statusGlyph, typeFilter, updatedAgo } from "./util.js";
 import { Loader } from "./loader.js";
 import { forges } from "./forges.js";
@@ -15,7 +15,7 @@ import { actions } from "./actions.js";
 import { alerts, snapshot, unseen } from "./changes.js";
 
 const MOD = "gh-status";
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 // [default keys, action, what it does]; keys.json "mod:gh-status" bindings to "gh-status.<action>" add to them
 const KEYS = [
   [["j", "down"], "down", "Next row"],
@@ -77,8 +77,6 @@ function panelShown() {
   const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
   return Boolean(panel && !panel.hidden && body?.active === "github");
 }
-
-const shown = () => panelShown() && window()?.visible !== false;
 
 class Actions {
   constructor(view, p, cx) {
@@ -329,7 +327,8 @@ export default class ForgePanel extends View {
   cached(dir) { return this.loader.cached(dir); }
 
   tick(cx) {
-    if (!shown() || machine()) return;
+    // loads follow the layout, not the window: Wayland reports a covered window as not visible
+    if (!panelShown() || machine()) return;
     const moved = this.loader.focus(cwd());
     if (moved === "load") this.refresh(cx);
     else if (moved || (this.data && updatedAgo(this.data.at) !== this.shownAgo)) cx.notify(); // the label moves once a minute
@@ -468,7 +467,7 @@ export default class ForgePanel extends View {
     const t = theme();
     if (this.actions) return this.actions.render(t);
     // another folder: its cached repo at once, else a spinner until tick() loads it (render can't)
-    const dir = cwd(), elsewhere = !machine() && shown() && dir !== this.dir;
+    const dir = cwd(), elsewhere = !machine() && panelShown() && dir !== this.dir;
     const data = elsewhere ? this.cached(dir) ?? null : this.data;
     const stale = elsewhere && !data;
     const starting = stale || (!this.data && !this.error);
