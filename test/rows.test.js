@@ -12,14 +12,14 @@ const groups = [
   ["Runs on main", [item("run", "r1"), item("run", "r2")]],
 ];
 
-test("entries groups pull requests and runs into parts with counts", () => {
+test("SC-VIEW-PARTS entries groups pull requests and runs into parts with counts", () => {
   const rows = entries(groups, "attention", new Set());
   const parts = rows.filter((r) => r.type === "part");
   assert.deepEqual(parts.map((p) => [p.kind, p.count, p.first]), [["pr", 11, true], ["run", 2, false]]);
   assert.deepEqual(rows.filter((r) => r.type === "header").map((h) => [h.label, h.count]), [["My pull requests", 3], ["Other open", 8], ["Runs on main", 2]]);
 });
 
-test("entries caps a section and offers show more, until expanded", () => {
+test("SC-VIEW-MORE entries caps a section and offers show more, until expanded", () => {
   const collapsed = entries(groups, "number", new Set());
   const more = collapsed.find((r) => r.type === "more");
   assert.deepEqual(more, { type: "more", label: "Other open", open: false, hidden: 8 - MAX_ROWS });
@@ -29,7 +29,7 @@ test("entries caps a section and offers show more, until expanded", () => {
   assert.equal(open.find((r) => r.type === "more").open, true);
 });
 
-test("entries sorts pull requests only", () => {
+test("SC-VIEW-SORT entries sorts pull requests only", () => {
   const mine = (sort) => ids(entries([groups[0], groups[2]], sort, new Set())).slice(0, 3);
   assert.deepEqual(mine("attention"), ["3", "2", "1"]);
   assert.deepEqual(mine("updated"), ["2", "3", "1"]);
@@ -37,8 +37,9 @@ test("entries sorts pull requests only", () => {
   assert.deepEqual(ids(entries([groups[2]], "number", new Set())), ["r1", "r2"]);
 });
 
-test("nextSort cycles", () => {
+test("SC-VIEW-SORT-NEXT nextSort cycles", () => {
   assert.equal(nextSort("attention"), "updated");
+  assert.equal(nextSort("updated"), "number");
   assert.equal(nextSort("number"), "attention");
 });
 
@@ -49,7 +50,7 @@ const people = [
   ["Runs on main", [named("run", "r1", "ci · Fix login", "main")]],
 ];
 
-test("a filter narrows by title, branch or author, any case, and shows every match", () => {
+test("SC-VIEW-FILTER a filter narrows by title, branch or author, any case, and shows every match", () => {
   const f = (filter) => ids(entries(people, "number", new Set(), { filter }));
   assert.deepEqual(f("LOGIN"), ["1", "r1"]);
   assert.deepEqual(f("docs"), ["2"]);
@@ -60,7 +61,7 @@ test("a filter narrows by title, branch or author, any case, and shows every mat
   assert.equal(f("  ").length, 2 + MAX_ROWS + 1, "blank is no filter");
 });
 
-test("the current branch's rows float to the top of their section, marked here", () => {
+test("SC-VIEW-BRANCH the current branch's rows float to the top of their section, marked here", () => {
   const rows = entries(people, "number", new Set(), { branch: "fix/login" }).filter((r) => r.type === "item");
   assert.deepEqual(rows.slice(0, 2).map((r) => [r.item.id, r.here]), [["1", true], ["2", false]]);
   const floated = entries(people, "number", new Set(), { branch: "dep-0" }).filter((r) => r.type === "item");
@@ -68,7 +69,7 @@ test("the current branch's rows float to the top of their section, marked here",
   assert.ok(entries(people, "number", new Set()).filter((r) => r.type === "item").every((r) => r.here === false));
 });
 
-test("empty states say what to do next", () => {
+test("SC-REPO-EMPTY empty states say what to do next", () => {
   assert.deepEqual(emptyState({ error: NO_FORGE }), { text: `${NO_FORGE}. The panel reads origin: github.com through gh, or a Forgejo host signed in with fj auth login.`, alarm: false });
   assert.match(emptyState({ error: NO_REMOTE }).text, /git remote add origin/);
   assert.match(emptyState({ error: "Not a git repo" }).text, /Focus a terminal/);

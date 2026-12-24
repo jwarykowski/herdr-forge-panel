@@ -5,6 +5,7 @@ herdr-app mod `gh-status`: a side panel, plain ES modules, no dependencies, no b
 ## commands
 
 - `make test`: node:test over `test/`
+- `make spec`: checks `spec/` against the tests with provenspec
 - `make coverage`: the same, with coverage of `mods/gh-status/`
 - `make install`: copies `mods/gh-status/` into `~/.config/herdr-app/mods/gh-status`, runs `herdr-app check`
 - after installing, `herdr-app status | jq -c .errors` must print `[]`
@@ -19,6 +20,10 @@ herdr-app mod `gh-status`: a side panel, plain ES modules, no dependencies, no b
 - read-only: the only write is a re-run, and it asks first
 - match the surrounding style; comments only for the non-obvious, one terse line
 - Australian English in prose and comments; identifiers keep their own spelling
+
+## spec
+
+`spec/` is a provenspec bundle drafted from this code: requirements, scenarios and open questions, draft until a person confirms them. Keep it in step when behaviour changes. A new test's name starts with its own scenario ID (`SC-<AREA>-<NAME>`), with that scenario in `spec/features/`; after an acceptance criterion's text changes, `provenspec pin spec --only <SC>`.
 
 ## adding it to someone's setup
 

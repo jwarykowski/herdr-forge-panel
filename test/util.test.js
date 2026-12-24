@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { age, exact, keyAction, latest, logTail, markdown, parseRemote, readiness, runStatus, seconds, size, summary, typeFilter, updatedAgo, worst } from "../mods/gh-status/util.js";
 
-test("parseRemote reads ssh, scp-style and https remotes", () => {
+test("SC-REPO-REMOTE parseRemote reads ssh, scp-style and https remotes", () => {
   assert.deepEqual(parseRemote("git@git.example.org:me/dots.git\n"), { host: "git.example.org", path: "me/dots" });
   assert.deepEqual(parseRemote("https://code.example.org/me/dots.git"), { host: "code.example.org", path: "me/dots" });
   assert.deepEqual(parseRemote("ssh://git@host.example:2222/o/r.git"), { host: "host.example", path: "o/r" });
@@ -13,20 +13,20 @@ test("parseRemote reads ssh, scp-style and https remotes", () => {
   assert.equal(parseRemote(""), null);
 });
 
-test("summary puts failures first, then pending", () => {
+test("SC-SECTIONS-SUMMARY summary puts failures first, then pending", () => {
   assert.deepEqual(summary(["pass", "fail", "pending"]), { status: "fail", text: "1 failing" });
   assert.deepEqual(summary(["pass", "pass", "pending"]), { status: "pending", text: "2/3 …" });
   assert.deepEqual(summary(["pass", "pass"]), { status: "pass", text: "2 ✓" });
   assert.deepEqual(summary([]), { status: "none", text: "no checks" });
 });
 
-test("worst picks fail, then pending, then pass", () => {
+test("SC-SECTIONS-WORST worst picks fail, then pending, then pass", () => {
   assert.equal(worst(["pass", "pending"]), "pending");
   assert.equal(worst(["pass", "fail", "pending"]), "fail");
   assert.equal(worst([]), "none");
 });
 
-test("runStatus maps GitHub status and conclusion", () => {
+test("SC-SECTIONS-RUN-STATUS runStatus maps GitHub status and conclusion", () => {
   assert.equal(runStatus("in_progress", null), "pending");
   assert.equal(runStatus("completed", "success"), "pass");
   assert.equal(runStatus("completed", "failure"), "fail");
@@ -34,7 +34,7 @@ test("runStatus maps GitHub status and conclusion", () => {
   assert.equal(runStatus("completed", "skipped"), "none");
 });
 
-test("age and updatedAgo", () => {
+test("SC-SECTIONS-AGE age and updatedAgo", () => {
   const now = Date.parse("2026-01-02T00:00:00Z");
   assert.equal(age("2026-01-01T23:59:30Z", now), "30s");
   assert.equal(age("2026-01-01T23:00:00Z", now), "1h");
@@ -43,7 +43,7 @@ test("age and updatedAgo", () => {
   assert.equal(updatedAgo(now - 120000, now), "2m ago");
 });
 
-test("latest keeps the newest run per workflow and branch", () => {
+test("SC-SECTIONS-LATEST latest keeps the newest run per workflow and branch", () => {
   const runs = [
     { id: "3", workflow: "ci", branch: "main" },
     { id: "2", workflow: "ci", branch: "main" },
@@ -52,7 +52,7 @@ test("latest keeps the newest run per workflow and branch", () => {
   assert.deepEqual(latest(runs).map((r) => r.id), ["3", "1"]);
 });
 
-test("keyAction reads the typed character, so shifted keys need no table", () => {
+test("SC-VIEW-KEYS keyAction reads the typed character, so shifted keys need no table", () => {
   const keys = [[["o"], "open"], [["O"], "repo"], [["?"], "help"], [["enter", "space"], "actions"], [["j", "down"], "down"]];
   const press = (key, key_char, modifiers = {}) => keyAction({ key, key_char, modifiers }, keys);
   assert.equal(press("o", "o"), "open");
@@ -65,7 +65,7 @@ test("keyAction reads the typed character, so shifted keys need no table", () =>
   assert.equal(keyAction({ key: "escape", modifiers: {} }, keys), null);
 });
 
-test("readiness: reviews, checks and merge state", () => {
+test("SC-SECTIONS-READINESS readiness: reviews, checks and merge state", () => {
   const p = (extra) => ({ note: "", checks: { status: "none", text: "no checks" }, merge: "", ...extra });
   assert.equal(readiness(p({ approvals: 2, checks: { status: "pass", text: "3 ✓" }, merge: "mergeable" })), "2 approvals · checks pass · mergeable");
   assert.equal(readiness(p({ approvals: 1, note: "approved" })), "1 approval");
@@ -75,7 +75,7 @@ test("readiness: reviews, checks and merge state", () => {
   assert.equal(readiness(p({})), "");
 });
 
-test("size, markdown, seconds and exact times", () => {
+test("SC-ACTIONS-FORMAT size, markdown, seconds and exact times", () => {
   assert.equal(size(240, 12), "+240 −12");
   assert.equal(size(undefined, 1), "");
   assert.equal(markdown({ title: "#3 x", url: "u", status: "pass" }), "[#3 x](u) — passing");
@@ -88,7 +88,7 @@ test("size, markdown, seconds and exact times", () => {
   assert.equal(exact(new Date(at).toISOString()), "2026-01-02 03:04");
 });
 
-test("logTail drops gh's columns, colours and trailing blanks", () => {
+test("SC-ACTIONS-LOG-TIDY logTail drops gh's columns, colours and trailing blanks", () => {
   const text = "job\tstep\t2026-01-01T00:00:00.5Z \x1b[31merror\x1b[0m: boom\njob\tstep\t2026-01-01T00:00:01Z \tat x\nplain\n\n";
   assert.deepEqual(logTail(text), ["error: boom", "\tat x", "plain"]);
   assert.deepEqual(logTail("a\nb\nc", 2), ["b", "c"]);
@@ -99,7 +99,7 @@ test("logTail drops gh's columns, colours and trailing blanks", () => {
   assert.deepEqual(logTail(failed), ["boom", "##[error]Process completed with exit code 1."], "ends at the last error, not the cleanup");
 });
 
-test("typeFilter edits the text; Esc clears, Enter keeps it, other keys pass", () => {
+test("SC-VIEW-FILTER-TYPE typeFilter edits the text; Esc clears, Enter keeps it, other keys pass", () => {
   const k = (key, key_char, modifiers = {}) => ({ key, key_char, modifiers });
   assert.deepEqual(typeFilter("ab", k("c", "c")), { text: "abc", typing: true });
   assert.deepEqual(typeFilter("ab", k("/", "/")), { text: "ab/", typing: true });

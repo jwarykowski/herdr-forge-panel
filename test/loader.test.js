@@ -9,7 +9,7 @@ function deferred() {
   return { load, pending, answer: (i, data) => pending[i].resolve(data) };
 }
 
-test("a load fills the view and the cache; another folder starts clean", async () => {
+test("SC-VIEW-LOAD a load fills the view and the cache; another folder starts clean", async () => {
   const { load, answer } = deferred();
   let resets = 0;
   const l = new Loader(load, { reset: () => resets++ });
@@ -22,14 +22,14 @@ test("a load fills the view and the cache; another folder starts clean", async (
   assert.equal(l.begin("/a/src") !== null, true, "a finished folder can load again");
 });
 
-test("a second load of a folder in flight is skipped unless forced", () => {
+test("SC-VIEW-LOAD-TWICE a second load of a folder in flight is skipped unless forced", () => {
   const l = new Loader(deferred().load);
   assert.notEqual(l.begin("/a"), null);
   assert.equal(l.begin("/a"), null);
   assert.notEqual(l.begin("/a", true), null);
 });
 
-test("the newest load of a folder wins, even when an older one answers last", async () => {
+test("SC-VIEW-LOAD-NEWEST the newest load of a folder wins, even when an older one answers last", async () => {
   const { load, answer } = deferred();
   const l = new Loader(load);
   const one = l.begin("/a"), first = l.finish(one, "/a");
@@ -43,7 +43,7 @@ test("the newest load of a folder wins, even when an older one answers last", as
   assert.equal(l.loading, false);
 });
 
-test("quick forced repeats: only the last one loads", async () => {
+test("SC-VIEW-LOAD-REPEATS quick forced repeats: only the last one loads", async () => {
   let calls = 0;
   const l = new Loader(async (dir) => ({ root: dir, call: ++calls }));
   const sleep = () => new Promise((r) => setTimeout(r, 0));
@@ -53,7 +53,7 @@ test("quick forced repeats: only the last one loads", async () => {
   assert.equal(calls, 1);
 });
 
-test("coming back to a cached folder mid-load still shows the fresh answer", async () => {
+test("SC-VIEW-LOAD-RETURN coming back to a cached folder mid-load still shows the fresh answer", async () => {
   const { load, answer } = deferred();
   const l = new Loader(load);
   l.cache.set("/a", { root: "/a", period: "24h" }); l.roots.set("/a", "/a");
@@ -68,7 +68,7 @@ test("coming back to a cached folder mid-load still shows the fresh answer", asy
   assert.equal(l.data.period, "7d");
 });
 
-test("focus asks for a load only when there is nothing to show", () => {
+test("SC-VIEW-LOAD-FOCUS focus asks for a load only when there is nothing to show", () => {
   const l = new Loader(deferred().load);
   assert.equal(l.focus("/a"), "load");
   l.begin("/a");
@@ -77,7 +77,7 @@ test("focus asks for a load only when there is nothing to show", () => {
   assert.equal(l.focus("/a"), false);
 });
 
-test("a failed load shows its error only in its own folder", async () => {
+test("SC-VIEW-LOAD-ERROR a failed load shows its error only in its own folder", async () => {
   const l = new Loader(async (dir) => { throw new Error(`no ${dir}`); });
   const p = l.finish(l.begin("/a"), "/a");
   await p;
@@ -89,7 +89,7 @@ test("a failed load shows its error only in its own folder", async () => {
   assert.equal(l.error, null);
 });
 
-test("put caches a load from elsewhere and shows it when the view is on its repo", async () => {
+test("SC-VIEW-LOAD-PUT put caches a load from elsewhere and shows it when the view is on its repo", async () => {
   const { load, answer } = deferred();
   const l = new Loader(load);
   const done = l.finish(l.begin("/a/src"), "/a/src");
@@ -102,7 +102,7 @@ test("put caches a load from elsewhere and shows it when the view is on its repo
   assert.equal(l.cache.get("/b").n, 3);
 });
 
-test("put drops a background load while that repo is loading, else updates the view", () => {
+test("SC-VIEW-LOAD-PUT-BUSY put drops a background load while that repo is loading, else updates the view", () => {
   const l = new Loader(async () => ({}));
   l.begin("/r/sub");
   l.roots.set("/r/sub", "/r");

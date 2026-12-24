@@ -25,7 +25,7 @@ const json = (v) => JSON.stringify(v);
 const pr = (id, extra = {}) => ({ id: String(id), title: `t${id}`, author: "me", branch: `b${id}`, url: `u${id}`, updated: "", draft: false, note: "",
   checks: { status: "pass", text: "1 ✓" }, wanted: false, ...extra });
 
-test("ghRollup counts check runs and status contexts", () => {
+test("SC-SECTIONS-ROLLUP ghRollup counts check runs and status contexts", () => {
   const s = ghRollup([
     { __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" },
     { __typename: "CheckRun", status: "IN_PROGRESS" },
@@ -35,7 +35,7 @@ test("ghRollup counts check runs and status contexts", () => {
   assert.deepEqual(ghRollup(null), { status: "none", text: "no checks" });
 });
 
-test("foldTasks makes one run per run number, worst job wins", () => {
+test("SC-SECTIONS-FOLD foldTasks makes one run per run number, worst job wins", () => {
   const runs = foldTasks([
     { run_number: 7, name: "lint", status: "success", display_title: "fix", head_branch: "main", url: "u7", created_at: "2026-01-01T00:01:00Z" },
     { run_number: 7, name: "test", status: "failure", display_title: "fix", head_branch: "main", url: "u7", created_at: "2026-01-01T00:00:00Z" },
@@ -49,7 +49,7 @@ test("foldTasks makes one run per run number, worst job wins", () => {
   assert.equal(runs[1].status, "pending");
 });
 
-test("group splits drafts, reviews and others, and caps others at 15", () => {
+test("SC-SECTIONS-GROUP group splits drafts, reviews and others, and caps others at 15", () => {
   const repo = {
     forge: "github", login: "me", main: "main",
     prs: [
@@ -78,7 +78,7 @@ test("group splits drafts, reviews and others, and caps others at 15", () => {
   assert.equal(groups["Runs on main"][0].branch, "main");
 });
 
-test("load reads a GitHub repo through gh", async () => {
+test("SC-SECTIONS-GITHUB load reads a GitHub repo through gh", async () => {
   const { exec } = fakeExec([
     ["git rev-parse", "/r\n"],
     ["git remote get-url", "git@github.com:acme/widget.git\n"],
@@ -107,7 +107,7 @@ test("load reads a GitHub repo through gh", async () => {
   assert.equal(data.groups[2][1][0].status, "fail");
 });
 
-test("load reads a Forgejo repo through forgejo-cli's login", async () => {
+test("SC-REPO-FORGEJO load reads a Forgejo repo through forgejo-cli's login", async () => {
   const { exec, calls } = fakeExec([
     ["git rev-parse", "/r\n"],
     ["git remote get-url", "git@git.example.org:me/dots.git\n"],
@@ -140,7 +140,7 @@ test("load reads a Forgejo repo through forgejo-cli's login", async () => {
   assert.ok(calls.every((c) => !c.line.includes("token")), "the token never appears in argv");
 });
 
-test("load: Forgejo status calls start once pull requests arrive, not after the rest", async () => {
+test("SC-SECTIONS-STATUS-EARLY load: Forgejo status calls start once pull requests arrive, not after the rest", async () => {
   const { exec } = fakeExec([["git rev-parse", "/r\n"], ["git remote get-url", "git@code.example.org:me/dots.git\n"]]);
   let statusAsked, repoReplied = false, statusFirst = null;
   const asked = new Promise((resolve) => { statusAsked = resolve; });
@@ -168,7 +168,7 @@ test("load: Forgejo status calls start once pull requests arrive, not after the 
   assert.equal(data.groups[0][1][0].status, "pass");
 });
 
-test("load refuses remotes that aren't GitHub or a signed-in Forgejo", async () => {
+test("SC-REPO-UNKNOWN-HOST load refuses remotes that aren't GitHub or a signed-in Forgejo", async () => {
   const { exec } = fakeExec([
     ["git rev-parse", "/r\n"],
     ["git remote get-url", "git@gitlab.example:o/r.git\n"],
@@ -187,7 +187,7 @@ const http = (status) => ({ code: 22, stderr: `curl: (22) The requested URL retu
 const dots = (path) => (path === "/user" ? json({ login: "me" }) : path === "/repos/me/dots" ? json({ full_name: "me/dots", default_branch: "main" })
   : path.startsWith("/repos/me/dots/pulls") ? json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3" }]) : json({ statuses: [] }));
 
-test("a Forgejo repo with Actions off still shows its pull requests; another failure says so", async () => {
+test("SC-SECTIONS-ACTIONS-OFF a Forgejo repo with Actions off still shows its pull requests; another failure says so", async () => {
   const load = (status) => forges(forgejoExec((mode, path) => (mode === "hosts" ? signedIn : path.includes("/actions/") ? http(status) : dots(path)))).load("/r");
   const off = await load(404);
   assert.deepEqual([off.groups.map(([l]) => l), off.problem], [["My pull requests"], null]);
@@ -195,7 +195,7 @@ test("a Forgejo repo with Actions off still shows its pull requests; another fai
   assert.deepEqual([broken.groups.map(([l]) => l), broken.problem], [["My pull requests"], "Actions: code.example.org answered 500"]);
 });
 
-test("Forgejo pull requests are read a page at a time, so older ones of yours are there", async () => {
+test("SC-SECTIONS-PAGES Forgejo pull requests are read a page at a time, so older ones of yours are there", async () => {
   const asked = [];
   const data = await forges(forgejoExec((mode, path) => {
     if (mode === "hosts") return signedIn;
@@ -208,7 +208,7 @@ test("Forgejo pull requests are read a page at a time, so older ones of yours ar
   assert.deepEqual(data.groups.find(([l]) => l === "My pull requests")[1].map((i) => i.id), ["1"]);
 });
 
-test("signing in with fj takes effect on the next load", async () => {
+test("SC-REPO-SIGN-IN signing in with fj takes effect on the next load", async () => {
   let hosts = { code: 3, stderr: "" }, reads = 0;
   const f = forges(forgejoExec((mode, path) => (mode === "hosts" ? (reads++, hosts) : path.includes("/actions/") ? json({ workflow_runs: [] }) : dots(path))));
   await assert.rejects(f.load("/r"), { message: NO_FORGE });
@@ -220,14 +220,14 @@ test("signing in with fj takes effect on the next load", async () => {
   assert.equal(reads, 3, "kept once the host is there");
 });
 
-test("a missing program is named, not taken for a missing remote", async () => {
+test("SC-REPO-NO-PROGRAM a missing program is named, not taken for a missing remote", async () => {
   const missing = forgejoExec(() => ({ code: 5, stderr: "jq isn't installed\n" }));
   await assert.rejects(forges(missing).load("/r"), { message: "jq isn't installed" });
   const noGh = async (cmd, args) => { if (cmd === "gh") throw new Error("not found"); return { code: 0, stderr: "", stdout: args[0] === "remote" ? "git@github.com:a/b\n" : "/r\n" }; };
   await assert.rejects(forges(noGh).load("/r"), { message: "Couldn't run gh: not found" });
 });
 
-test("the Forgejo script itself names a missing jq", async () => {
+test("SC-REPO-NO-JQ the Forgejo script itself names a missing jq", async () => {
   const home = mkdtempSync(join(tmpdir(), "forge-"));
   const { mkdirSync, writeFileSync } = await import("node:fs");
   mkdirSync(join(home, "forgejo-cli")); writeFileSync(join(home, "forgejo-cli", "keys.json"), "{}");
@@ -237,13 +237,13 @@ test("the Forgejo script itself names a missing jq", async () => {
   await assert.rejects(forges(real).load("/r"), { message: "jq isn't installed" });
 });
 
-test("curlError puts curl's failures in words", () => {
+test("SC-REPO-CURL-ERROR curlError puts curl's failures in words", () => {
   assert.match(curlError("curl: (22) The requested URL returned error: 401", "h").message, /^h refused the token \(401\)/);
   assert.equal(curlError("curl: (6) Could not resolve host: h", "h").message, "Can't reach h");
   assert.equal(curlError("curl: (60) SSL certificate problem\nmore", "h").message, "curl: (60) SSL certificate problem");
 });
 
-test("on GitHub, your own and requested pull requests show past the newest 40, and failed runs don't hide them", async () => {
+test("SC-SECTIONS-PAST-40 on GitHub, your own and requested pull requests show past the newest 40, and failed runs don't hide them", async () => {
   const of = (number, login) => ({ number, title: `t${number}`, author: { login }, headRefName: `b${number}`, statusCheckRollup: [], url: "u", createdAt: "2026-01-01T00:00:00Z" });
   const { exec } = fakeExec([
     ["git rev-parse", "/r\n"], ["git remote get-url", "ssh://git@ssh.github.com:443/acme/widget.git\n"], ["git branch", "g\n"],
@@ -257,7 +257,7 @@ test("on GitHub, your own and requested pull requests show past the newest 40, a
   assert.equal(data.problem, "Actions: HTTP 502");
 });
 
-test("checks: GitHub pull request reads stdout even when gh exits non-zero", async () => {
+test("SC-ACTIONS-CHECKS-PR checks: GitHub pull request reads stdout even when gh exits non-zero", async () => {
   const { exec } = fakeExec([["gh pr checks", { code: 8, stdout: json([
     { name: "build", bucket: "pass", link: "l1", workflow: "ci", description: "" },
     { name: "scan", bucket: "fail", link: "l2", workflow: "", description: "quality gate" },
@@ -269,7 +269,7 @@ test("checks: GitHub pull request reads stdout even when gh exits non-zero", asy
   ]);
 });
 
-test("checks: GitHub run lists jobs with their failed steps", async () => {
+test("SC-ACTIONS-CHECKS-RUN checks: GitHub run lists jobs with their failed steps", async () => {
   const { exec } = fakeExec([["gh run view", json({ jobs: [
     { name: "ok", status: "completed", conclusion: "success", url: "j1", steps: [] },
     { name: "bad", status: "completed", conclusion: "failure", url: "j2", steps: [{ name: "Install", conclusion: "success" }, { name: "Test", conclusion: "failure" }] },
@@ -278,13 +278,13 @@ test("checks: GitHub run lists jobs with their failed steps", async () => {
   assert.deepEqual(list.map((c) => [c.name, c.status, c.detail]), [["bad", "fail", "Test"], ["ok", "pass", ""]]);
 });
 
-test("checks: Forgejo run uses the jobs it already has", async () => {
+test("SC-ACTIONS-CHECKS-FORGEJO checks: Forgejo run uses the jobs it already has", async () => {
   const list = await forges(async () => assert.fail("no calls")).checks(
     { kind: "run", url: "u", jobs: [{ name: "a", status: "pass" }, { name: "b", status: "fail" }] }, { forge: "forgejo" });
   assert.deepEqual(list, [{ name: "b", status: "fail", detail: "", url: "u" }, { name: "a", status: "pass", detail: "", url: "u" }]);
 });
 
-test("repo details and the login are read once per process; a failed read is tried again", async () => {
+test("SC-SECTIONS-ONCE repo details and the login are read once per process; a failed read is tried again", async () => {
   let loginFails = true;
   const { exec, calls } = fakeExec([
     ["git rev-parse", "/r\n"],
@@ -312,7 +312,7 @@ test("repo details and the login are read once per process; a failed read is tri
   assert.equal(count("gh pr list"), 9, "pull requests and runs still load every time");
 });
 
-test("ghMerge: conflicts, behind, up to date, or nothing while GitHub works it out", () => {
+test("SC-SECTIONS-MERGE ghMerge: conflicts, behind, up to date, or nothing while GitHub works it out", () => {
   assert.equal(ghMerge({ mergeable: "CONFLICTING", mergeStateStatus: "UNKNOWN" }), "conflicts");
   assert.equal(ghMerge({ mergeStateStatus: "DIRTY" }), "conflicts");
   assert.equal(ghMerge({ mergeStateStatus: "BEHIND" }), "needs rebase");
@@ -321,12 +321,12 @@ test("ghMerge: conflicts, behind, up to date, or nothing while GitHub works it o
   assert.equal(ghMerge({ mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }), "");
 });
 
-test("load says when there's no origin remote", async () => {
+test("SC-REPO-NO-ORIGIN load says when there's no origin remote", async () => {
   const { exec } = fakeExec([["git rev-parse", "/r\n"], ["git remote get-url", { code: 2, stdout: "", stderr: "error: No such remote 'origin'" }]]);
   await assert.rejects(forges(exec).load("/r"), { message: NO_REMOTE });
 });
 
-test("log: the tail of a failed GitHub run, nothing elsewhere", async () => {
+test("SC-ACTIONS-LOG log: the tail of a failed GitHub run, nothing elsewhere", async () => {
   const lines = Array.from({ length: 40 }, (_, i) => `test\tRun tests\t2026-01-01T00:00:00.1234567Z line ${i}`);
   const { exec, calls } = fakeExec([["gh run view 9 --log-failed", lines.join("\n") + "\n"]]);
   const f = forges(exec);
@@ -338,4 +338,35 @@ test("log: the tail of a failed GitHub run, nothing elsewhere", async () => {
   assert.equal(await f.log({ kind: "run", id: "9", status: "pass" }, { forge: "github" }), null);
   assert.equal(await f.log({ kind: "run", id: "9", status: "fail" }, { forge: "forgejo" }), null);
   await assert.rejects(f.log({ kind: "run", id: "8", status: "fail" }, { forge: "github", root: "/r" }), { message: "no reply for gh run view 8 --log-failed" });
+});
+
+test("SC-SECTIONS-PAGES-STOP Forgejo pull requests stop at 200", async () => {
+  let pages = 0;
+  await forges(forgejoExec((mode, path) => {
+    if (mode === "hosts") return signedIn;
+    if (!path.startsWith("/repos/me/dots/pulls")) return path.includes("/actions/") ? json({ workflow_runs: [] }) : dots(path);
+    pages++;
+    return json(Array.from({ length: 40 }, (_, i) => ({ number: pages * 100 + i, title: "p", user: { login: "ann" }, head: { ref: "f", sha: "abc" }, html_url: "u" })));
+  })).load("/r");
+  assert.equal(pages, 5);
+});
+
+test("SC-REPO-TOKEN the Forgejo script sends the token on stdin, never in curl's arguments", async () => {
+  const { chmodSync, mkdirSync, readFileSync, writeFileSync } = await import("node:fs");
+  const home = mkdtempSync(join(tmpdir(), "forge-")), log = join(home, "sent");
+  mkdirSync(join(home, "forgejo-cli")); writeFileSync(join(home, "forgejo-cli", "keys.json"), "{}");
+  const bin = (name, body) => { writeFileSync(join(home, name), `#!/bin/sh\n${body}\n`); chmodSync(join(home, name), 0o755); };
+  bin("jq", `case "$1" in -c) echo '${signedIn}';; *) echo 'Authorization: token fake-token';; esac`);
+  bin("curl", `printf '%s|%s\\n' "$*" "$(cat)" >> "${log}"; echo '{}'`);
+  const calls = [];
+  const exec = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (cmd === "git") return Promise.resolve({ code: 0, stderr: "", stdout: "https://code.example.org/me/dots\n" });
+    return new Promise((resolve) => { execFile("/bin/sh", args, { env: { HOME: home, XDG_DATA_HOME: home, PATH: `${home}:/usr/bin:/bin` } }, (e, stdout, stderr) => resolve({ code: e?.code ?? 0, stdout, stderr })); });
+  };
+  await forges(exec).load("/r").catch(() => {});
+  const sent = readFileSync(log, "utf8").trim().split("\n").map((l) => l.split("|"));
+  assert.ok(sent.length > 1);
+  assert.ok(sent.every(([args, header]) => !args.includes("fake-token") && / https:\/\/code\.example\.org\/api\/v1\//.test(args) && header === "Authorization: token fake-token"));
+  assert.ok(calls.every((c) => !c.includes("fake-token")));
 });

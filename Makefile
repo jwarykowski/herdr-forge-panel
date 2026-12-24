@@ -6,10 +6,20 @@ else
 CHROME ?= google-chrome
 endif
 
-.PHONY: test coverage check install preview
+UVX ?= uvx
+
+.PHONY: test spec coverage check install preview
 
 test:
 	node --test
+
+# the spec against the tests: every scenario bound to a passing test (needs uv)
+spec:
+	mkdir -p reports
+	node --test --test-reporter=junit --test-reporter-destination=reports/junit.xml
+	$(UVX) provenspec==0.2.0 prd spec
+	$(UVX) provenspec==0.2.0 bdd spec
+	$(UVX) provenspec==0.2.0 trace spec --project .
 
 coverage:
 	node --test --experimental-test-coverage --test-coverage-include='mods/**'
