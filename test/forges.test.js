@@ -356,17 +356,24 @@ test("SC-REPO-TOKEN the Forgejo script sends the token on stdin, never in curl's
   const home = mkdtempSync(join(tmpdir(), "forge-")), log = join(home, "sent");
   mkdirSync(join(home, "forgejo-cli")); writeFileSync(join(home, "forgejo-cli", "keys.json"), "{}");
   const bin = (name, body) => { writeFileSync(join(home, name), `#!/bin/sh\n${body}\n`); chmodSync(join(home, name), 0o755); };
-  bin("jq", `case "$1" in -c) echo '${signedIn}';; *) echo 'Authorization: token fake-token';; esac`);
-  bin("curl", `printf '%s|%s\\n' "$*" "$(cat)" >> "${log}"; echo '{}'`);
+  // jq and curl are the only programs on the PATH, so a script that ran another would fail
+  bin("jq", `printf 'jq|%s|\\n' "$*" >> "${log}"; case "$1" in -c) echo '${signedIn}';; *) echo 'Authorization: token fake-token';; esac`);
+  bin("curl", `read -r header; printf 'curl|%s|%s\\n' "$*" "$header" >> "${log}"
+case "$*" in */user) echo '{"login":"me"}';; */pulls*) echo '[]';; *) echo '{}';; esac`);
   const calls = [];
   const exec = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
     if (cmd === "git") return Promise.resolve({ code: 0, stderr: "", stdout: "https://code.example.org/me/dots\n" });
-    return new Promise((resolve) => { execFile("/bin/sh", args, { env: { HOME: home, XDG_DATA_HOME: home, PATH: `${home}:/usr/bin:/bin` } }, (e, stdout, stderr) => resolve({ code: e?.code ?? 0, stdout, stderr })); });
+    return new Promise((resolve) => { execFile("/bin/sh", args, { env: { HOME: home, XDG_DATA_HOME: home, PATH: home } }, (e, stdout, stderr) => resolve({ code: e?.code ?? 0, stdout, stderr })); });
   };
-  await forges(exec).load("/r").catch(() => {});
+  await forges(exec).load("/r");
   const sent = readFileSync(log, "utf8").trim().split("\n").map((l) => l.split("|"));
-  assert.ok(sent.length > 1);
-  assert.ok(sent.every(([args, header]) => !args.includes("fake-token") && / https:\/\/code\.example\.org\/api\/v1\//.test(args) && header === "Authorization: token fake-token"));
+  const requests = sent.filter(([cmd]) => cmd === "curl");
+  assert.equal(requests.length, 4, "the login, the repo, its pull requests and its runs");
+  for (const [, args, header] of requests) {
+    assert.match(args, / https:\/\/code\.example\.org\/api\/v1\//);
+    assert.equal(header, "Authorization: token fake-token");
+  }
+  assert.ok(sent.every(([, args]) => !args.includes("fake-token")));
   assert.ok(calls.every((c) => !c.includes("fake-token")));
 });
