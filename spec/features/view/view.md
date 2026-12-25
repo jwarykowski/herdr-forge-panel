@@ -63,7 +63,7 @@ x-spec-pins:
   SC-VIEW-BRANCH:
     REQ-VIEW-BRANCH/AC1: "d7523c5b"
   SC-VIEW-FILTER:
-    REQ-VIEW-FILTER/AC1: "c661c00b"
+    REQ-VIEW-FILTER/AC1: "217d74fd"
     REQ-VIEW-FILTER/AC2: "2b90d59a"
   SC-VIEW-FILTER-TYPE:
     REQ-VIEW-FILTER/AC3: "9182854f"
@@ -131,9 +131,9 @@ Feature: Using the panel
   @SC-VIEW-FILTER @REQ-VIEW-FILTER/AC1 @REQ-VIEW-FILTER/AC2
   Scenario: Filter by title, branch or author
     Given pull requests and runs with titles, branches and authors
-    When they are filtered by LOGIN, docs, bot, nothing and spaces
+    When they are filtered by LOGIN, fix login, docs, a branch, bot, nothing and spaces
     Then each keeps its matches, all 8 of bot's with no show more
-    And spaces filter nothing
+    And spaces change nothing
 
   @SC-VIEW-FILTER-TYPE @REQ-VIEW-FILTER/AC3
   Scenario: Typing in the filter

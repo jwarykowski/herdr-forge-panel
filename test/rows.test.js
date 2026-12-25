@@ -54,11 +54,15 @@ test("SC-VIEW-FILTER a filter narrows by title, branch or author, any case, and 
   const f = (filter) => ids(entries(people, "number", new Set(), { filter }));
   assert.deepEqual(f("LOGIN"), ["1", "r1"]);
   assert.deepEqual(f("docs"), ["2"]);
+  assert.deepEqual(f("dep-3"), ["13"], "by branch alone");
+  assert.deepEqual(f("fix login"), ["1", "r1"], "typed in lower case");
+  const cased = [["Other open", [named("pr", 5, "#5 x", "Dep/Next", "Ann")]]];
+  for (const filter of ["dep/next", "ann"]) assert.deepEqual(ids(entries(cased, "number", new Set(), { filter })), ["5"], filter);
   assert.equal(f("bot").length, 8, "past the cap, no show more");
   assert.equal(entries(people, "number", new Set(), { filter: "bot" }).some((r) => r.type === "more"), false);
   assert.deepEqual(entries(people, "number", new Set(), { filter: "docs" }).filter((r) => r.type !== "item").map((r) => r.type), ["part", "header"]);
   assert.deepEqual(f("nothing"), []);
-  assert.equal(f("  ").length, 2 + MAX_ROWS + 1, "blank is no filter");
+  assert.deepEqual(entries(people, "number", new Set(), { filter: "  " }), entries(people, "number", new Set()), "blank is no filter");
 });
 
 test("SC-VIEW-BRANCH the current branch's rows float to the top of their section, marked here", () => {

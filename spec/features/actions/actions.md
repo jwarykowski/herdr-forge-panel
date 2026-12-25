@@ -80,7 +80,7 @@ x-spec-pins:
     REQ-ACTIONS-MENU/AC2: "75ca8393"
     REQ-ACTIONS-MENU/AC3: "39a9a9c4"
   SC-ACTIONS-RERUN:
-    REQ-ACTIONS-RERUN/AC1: "21ed79a6"
+    REQ-ACTIONS-RERUN/AC1: "b2b53af8"
 ---
 Covers [A row's checks](../../requirements/actions/req-actions-checks.md), [The end of a failed log](../../requirements/actions/req-actions-log.md), [What can be done with a row](../../requirements/actions/req-actions-menu.md), [Re-running asks first](../../requirements/actions/req-actions-rerun.md), [Asking an AI tool](../../requirements/actions/req-actions-ai.md), [Copy as markdown](../../requirements/actions/req-actions-copy.md). Adopted from the tests that already prove it: each scenario says what its test asserts.[^test-sc-actions-checks-pr][^test-sc-actions-checks-run][^test-sc-actions-checks-forgejo][^test-sc-actions-log][^test-sc-actions-log-tidy][^test-sc-actions-menu][^test-sc-actions-menu-keys][^test-sc-actions-menu-names][^test-sc-actions-rerun][^test-sc-actions-fix][^test-sc-actions-ask][^test-sc-actions-failing][^test-sc-actions-copy][^test-sc-actions-format]
 
@@ -143,7 +143,7 @@ Feature: Details and actions
     Given a failed GitHub run
     When its log, re-run and open are picked
     Then the log opens in a new tab in the repo, and the link in the browser
-    And re-run opens a confirmation that would run gh run rerun 99 --failed
+    And re-run opens a confirmation that would run gh run rerun 99 --failed, and starts nothing itself
 
   @SC-ACTIONS-FIX @REQ-ACTIONS-AI/AC1
   Scenario: Fix with AI

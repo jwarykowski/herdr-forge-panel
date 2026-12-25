@@ -21,6 +21,7 @@ x-spec-pins:
   SC-NOTIFY-ALERTS:
     REQ-NOTIFY-ALERTS/AC1: "d5f2ab1a"
     REQ-NOTIFY-ALERTS/AC2: "e21f7fbe"
+    REQ-NOTIFY-ALERTS/AC3: "37eae4c7"
   SC-NOTIFY-SNAPSHOT:
     REQ-NOTIFY-UNSEEN/AC2: "6bb15f64"
   SC-NOTIFY-UNSEEN:
@@ -45,7 +46,7 @@ Feature: What is new
     When the repo is shown again
     Then the moved and the new are marked, and nothing on a first look
 
-  @SC-NOTIFY-ALERTS @REQ-NOTIFY-ALERTS/AC1 @REQ-NOTIFY-ALERTS/AC2
+  @SC-NOTIFY-ALERTS @REQ-NOTIFY-ALERTS/AC1 @REQ-NOTIFY-ALERTS/AC2 @REQ-NOTIFY-ALERTS/AC3
   Scenario: Notifications
     Given my pull requests moved to pass and fail, my runs failed, and others' did too
     When the repo is checked

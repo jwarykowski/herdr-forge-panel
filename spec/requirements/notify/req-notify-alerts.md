@@ -20,5 +20,6 @@ Where notifications are on for a repo, the panel shall notify when the checks of
 
 - AC1: The first check of a repo notifies of nothing.
 - AC2: Other people's rows, and ones that were already failing, notify of nothing.
+- AC3: One of your pull requests moving to pass or fail notifies, and so does a run on one of your branches that newly fails.
 
 [^changes-js-16]: mods/gh-status/changes.js, lines 16 to 26

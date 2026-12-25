@@ -33,6 +33,7 @@ test("SC-ACTIONS-RERUN terminal and rerun actions run the right commands in the 
   list.find((a) => a.key === "R").go();
   const opened = [];
   list.find((a) => a.key === "o").go({ open_url: (u) => opened.push(u) });
+  assert.equal(host.calls.length, 2, "the log's tab and the question: re-run itself starts nothing");
   const [tab, rerun] = host.calls;
   assert.equal(tab[1], "tab.new");
   assert.equal(tab[2].folder, "/r");

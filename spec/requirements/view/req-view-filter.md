@@ -21,7 +21,7 @@ When someone types a filter, the panel shall show only rows whose title, branch 
 
 # acceptance criteria
 
-- AC1: LOGIN finds #1 Fix login; every match shows, past 5, with no show more.
+- AC1: A row matches by its title, its branch or its author, in any case: LOGIN and fix login both find #1 Fix login. Every match shows, past 5, with no show more.
 - AC2: A blank filter filters nothing.
 - AC3: Backspace takes a character off, Enter keeps the filter, Esc clears it, and ctrl chords are left alone.
 

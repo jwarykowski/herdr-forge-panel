@@ -107,7 +107,7 @@ Covers [Pull requests by what they need from you](../../requirements/sections/re
 ```gherkin
 Feature: What the panel lists
 
-  @SC-SECTIONS-GROUP @REQ-SECTIONS-PULLS/AC1 @REQ-SECTIONS-PULLS/AC2 @REQ-SECTIONS-PULLS/AC5 @REQ-SECTIONS-RUNS/AC1
+  @SC-SECTIONS-GROUP @REQ-SECTIONS-PULLS/AC1 @REQ-SECTIONS-PULLS/AC2 @REQ-SECTIONS-RUNS/AC1
   Scenario: Each pull request in its section
     Given my pull request and draft, two awaiting my review, one of them a draft, 20 others, and three runs, two of one workflow on my branch
     When they are grouped
@@ -116,9 +116,9 @@ Feature: What the panel lists
 
   @SC-SECTIONS-GITHUB @REQ-SECTIONS-PULLS/AC1 @REQ-SECTIONS-PULLS/AC5 @REQ-SECTIONS-ROW/AC1
   Scenario: A GitHub repo
-    Given a GitHub repo with my approved pull request, one awaiting my review, and a failed run on my branch
+    Given a GitHub repo with my approved pull request, one awaiting my review, someone's draft and a failed run on my branch
     When it is loaded
-    Then they show in three sections
+    Then they show in four sections, and no empty one does
     And mine reads "+240 −12 · 2 approvals · needs rebase" after its age
 
   @SC-SECTIONS-PAST-40 @REQ-SECTIONS-PULLS/AC3

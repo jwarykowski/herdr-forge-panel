@@ -21,6 +21,12 @@ function fakeExec(replies) {
   return { exec, calls };
 }
 const json = (v) => JSON.stringify(v);
+// gh gives only the fields asked for: a list's rows, cut to those named after --json
+const asGh = (exec) => async (cmd, args = [], opts = {}) => {
+  const r = await exec(cmd, args, opts), fields = args[args.indexOf("--json") + 1]?.split(",");
+  if (cmd !== "gh" || !args.includes("--json") || args[1] !== "list" || r.code !== 0) return r;
+  return { ...r, stdout: json(JSON.parse(r.stdout).map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => fields.includes(k))))) };
+};
 
 const pr = (id, extra = {}) => ({ id: String(id), title: `t${id}`, author: "me", branch: `b${id}`, url: `u${id}`, updated: "", draft: false, note: "",
   checks: { status: "pass", text: "1 ✓" }, wanted: false, ...extra });
@@ -67,6 +73,8 @@ test("SC-SECTIONS-GROUP group splits drafts, reviews and others, and caps others
   assert.deepEqual(Object.keys(groups), ["My pull requests", "Review requested", "Drafts", "Other open", "Runs on your branches", "Runs on main"]);
   assert.deepEqual(groups["My pull requests"].map((i) => i.id), ["1"]);
   assert.deepEqual(groups["Review requested"].map((i) => i.id), ["3"]);
+  // what the filter, the branch marks and the notifications go by
+  assert.deepEqual([groups["Review requested"][0], groups["Runs on main"][0]].map((i) => [i.key, i.author, i.branch]), [["pr3", "ann", "b3"], ["runr0", undefined, "main"]]);
   assert.deepEqual(groups.Drafts.map((i) => i.id), ["2", "4"]);
   assert.equal(groups["Other open"].length, 15);
   assert.deepEqual(groups["Runs on your branches"].map((i) => i.id), ["r2"]);
@@ -91,20 +99,22 @@ test("SC-SECTIONS-GITHUB load reads a GitHub repo through gh", async () => {
       { number: 6, title: "mine", author: { login: "me" }, headRefName: "g", isDraft: false, reviewDecision: "APPROVED", statusCheckRollup: [], url: "u6", updatedAt: "2026-01-01T00:00:00Z",
         latestReviews: [{ state: "APPROVED" }, { state: "COMMENTED" }, { state: "APPROVED" }], mergeable: "MERGEABLE", mergeStateStatus: "BEHIND",
         additions: 240, deletions: 12, createdAt: "2020-01-01T00:00:00Z" },
+      { number: 7, title: "wip", author: { login: "ann" }, headRefName: "h", isDraft: true, statusCheckRollup: [], url: "u7", updatedAt: "2026-01-01T00:00:00Z" },
     ])],
     ["gh run list", json([{ databaseId: 9, workflowName: "ci", displayTitle: "mine", headBranch: "g", status: "completed", conclusion: "failure", createdAt: "2026-01-01T00:00:00Z", url: "u9" }])],
   ]);
-  const data = await forges(exec).load("/r/sub");
+  const data = await forges(asGh(exec)).load("/r/sub");
   assert.equal(data.forge, "github");
   assert.equal(data.name, "acme/widget");
   assert.equal(data.url, "https://github.com/acme/widget");
   assert.equal(data.branch, "g");
   const labels = data.groups.map(([l]) => l);
-  assert.deepEqual(labels, ["My pull requests", "Review requested", "Runs on your branches"]);
+  assert.deepEqual(labels, ["My pull requests", "Review requested", "Drafts", "Runs on your branches"]);
+  assert.deepEqual(data.groups.slice(0, 3).map(([, items]) => items.map((i) => i.id)), [["6"], ["5"], ["7"]]);
   assert.match(data.groups[0][1][0].detail, /^\d+d · \+240 −12 · 2 approvals · needs rebase$/);
   assert.equal(data.groups[0][1][0].time, "2020-01-01T00:00:00Z");
   assert.ok(data.took >= 0);
-  assert.equal(data.groups[2][1][0].status, "fail");
+  assert.equal(data.groups[3][1][0].status, "fail");
 });
 
 test("SC-REPO-FORGEJO load reads a Forgejo repo through forgejo-cli's login", async () => {
@@ -118,7 +128,9 @@ test("SC-REPO-FORGEJO load reads a Forgejo repo through forgejo-cli's login", as
     "/user": json({ login: "me" }),
     "/repos/me/dots": json({ full_name: "me/dots", default_branch: "main" }),
     "/repos/me/dots/pulls?state=open&limit=40": json([{ number: 3, title: "p", user: { login: "me" }, head: { ref: "f", sha: "abc" }, html_url: "u3", updated_at: "", draft: false,
-      mergeable: false, additions: 3, deletions: 1 }]),
+      mergeable: false, additions: 3, deletions: 1 },
+      { number: 4, title: "q", user: { login: "ann" }, head: { ref: "g", sha: "def" }, html_url: "u4", draft: false, requested_reviewers: [{ login: "bob" }, { login: "me" }] },
+      { number: 5, title: "r", user: { login: "ann" }, head: { ref: "h", sha: "123" }, html_url: "u5", draft: true }]),
     "/repos/me/dots/actions/tasks?limit=50": json({ workflow_runs: [{ run_number: 1, name: "lint", status: "success", display_title: "x", head_branch: "main", url: "u1", created_at: "2026-01-01T00:00:00Z" }] }),
     "/repos/me/dots/commits/abc/status": json({ statuses: [{ status: "failure" }, { status: "success" }] }),
   };
@@ -133,9 +145,9 @@ test("SC-REPO-FORGEJO load reads a Forgejo repo through forgejo-cli's login", as
   assert.equal(data.forge, "forgejo");
   assert.deepEqual(data.fj, { host: "code.example.org", path: "me/dots" });
   assert.equal(data.branch, null, "detached or unread: no branch");
-  assert.deepEqual(data.groups.map(([l]) => l), ["My pull requests", "Runs on main"]);
+  assert.deepEqual(data.groups.map(([l, items]) => [l, items.map((i) => i.id)]), [["My pull requests", ["3"]], ["Review requested", ["4"]], ["Drafts", ["5"]], ["Runs on main", ["1"]]]);
   assert.equal(data.groups[0][1][0].status, "fail");
-  assert.equal(data.groups[1][1][0].title, "#1 x");
+  assert.equal(data.groups[3][1][0].title, "#1 x");
   assert.equal(data.groups[0][1][0].detail, "+3 −1 · 1 failing · conflicts");
   assert.ok(calls.every((c) => !c.line.includes("token")), "the token never appears in argv");
 });
@@ -248,11 +260,11 @@ test("SC-SECTIONS-PAST-40 on GitHub, your own and requested pull requests show p
   const { exec } = fakeExec([
     ["git rev-parse", "/r\n"], ["git remote get-url", "ssh://git@ssh.github.com:443/acme/widget.git\n"], ["git branch", "g\n"],
     ["gh repo view", json({ nameWithOwner: "acme/widget", defaultBranchRef: { name: "main" }, url: "u" })], ["gh api user", "me\n"],
-    ["gh pr list --limit 40 --search author", json([of(2, "me")])], ["gh pr list --limit 40 --search review", json([of(3, "ann")])],
+    ["gh pr list --limit 40 --search author:@me ", json([of(2, "me")])], ["gh pr list --limit 40 --search review-requested:@me ", json([of(3, "ann")])],
     ["gh pr list", json(Array.from({ length: 40 }, (_, i) => of(100 + i, "bob")))],
     ["gh run list", { code: 1, stdout: "", stderr: "HTTP 502\n" }],
   ]);
-  const data = await forges(exec).load("/r"), groups = Object.fromEntries(data.groups);
+  const data = await forges(asGh(exec)).load("/r"), groups = Object.fromEntries(data.groups);
   assert.deepEqual([groups["My pull requests"].map((i) => i.id), groups["Review requested"].map((i) => i.id)], [["2"], ["3"]]);
   assert.equal(data.problem, "Actions: HTTP 502");
 });
@@ -356,15 +368,18 @@ test("SC-REPO-TOKEN the Forgejo script sends the token on stdin, never in curl's
   const home = mkdtempSync(join(tmpdir(), "forge-")), log = join(home, "sent");
   mkdirSync(join(home, "forgejo-cli")); writeFileSync(join(home, "forgejo-cli", "keys.json"), "{}");
   const bin = (name, body) => { writeFileSync(join(home, name), `#!/bin/sh\n${body}\n`); chmodSync(join(home, name), 0o755); };
-  // jq and curl are the only programs on the PATH, so a script that ran another would fail
   bin("jq", `printf 'jq|%s|\\n' "$*" >> "${log}"; case "$1" in -c) echo '${signedIn}';; *) echo 'Authorization: token fake-token';; esac`);
   bin("curl", `read -r header; printf 'curl|%s|%s\\n' "$*" "$header" >> "${log}"
 case "$*" in */user) echo '{"login":"me"}';; */pulls*) echo '[]';; *) echo '{}';; esac`);
-  const calls = [];
+  const calls = [], traces = [];
   const exec = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
     if (cmd === "git") return Promise.resolve({ code: 0, stderr: "", stdout: "https://code.example.org/me/dots\n" });
-    return new Promise((resolve) => { execFile("/bin/sh", args, { env: { HOME: home, XDG_DATA_HOME: home, PATH: home } }, (e, stdout, stderr) => resolve({ code: e?.code ?? 0, stdout, stderr })); });
+    // -x writes each command as it runs
+    return new Promise((resolve) => {
+      const sh = execFile("/bin/sh", ["-x", ...args], { env: { HOME: home, XDG_DATA_HOME: home, PATH: home } }, (e, stdout, stderr) => { traces.push(...stderr.split("\n")); resolve({ code: e?.code ?? 0, stdout, stderr }); });
+      sh.stdin.end();
+    });
   };
   await forges(exec).load("/r");
   const sent = readFileSync(log, "utf8").trim().split("\n").map((l) => l.split("|"));
@@ -375,5 +390,8 @@ case "$*" in */user) echo '{"login":"me"}';; */pulls*) echo '[]';; *) echo '{}';
     assert.equal(header, "Authorization: token fake-token");
   }
   assert.ok(sent.every(([, args]) => !args.includes("fake-token")));
+  const held = traces.filter((l) => l.includes("fake-token"));
+  assert.ok(held.length >= 8, "the trace shows the token where the shell itself holds it");
+  assert.deepEqual(held.filter((l) => !/^\++ (header=|printf )/.test(l)), [], "only the shell's own assignment and printf");
   assert.ok(calls.every((c) => !c.includes("fake-token")));
 });

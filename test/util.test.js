@@ -107,5 +107,5 @@ test("SC-VIEW-FILTER-TYPE typeFilter edits the text; Esc clears, Enter keeps it,
   assert.deepEqual(typeFilter("ab", k("enter", "\n")), { text: "ab", typing: false });
   assert.deepEqual(typeFilter("ab", k("escape")), { text: "", typing: false });
   assert.equal(typeFilter("ab", k("down")), null);
-  assert.equal(typeFilter("ab", k("r", "r", { control: true })), null);
+  for (const key of ["r", "backspace", "enter", "escape"]) assert.equal(typeFilter("ab", k(key, key === "r" ? "r" : undefined, { control: true })), null, `ctrl-${key}`);
 });

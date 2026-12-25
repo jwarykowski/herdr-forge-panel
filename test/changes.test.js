@@ -17,13 +17,14 @@ test("SC-NOTIFY-UNSEEN unseen: new rows and rows whose status moved; nothing on 
 });
 
 test("SC-NOTIFY-ALERTS alerts: your checks finishing and your runs failing, nobody else's", () => {
-  const prev = { pr1: "pending", pr2: "pending", pr3: "pending", pr4: "pass", pr10: "fail", run5: "pass", run6: "fail", run8: "pass" };
-  const now = [["mine", [pr(1, "pass"), pr(2, "fail"), pr(3, "pending"), pr(4, "fail"), pr(9, "pass", false), pr(10, "fail"), pr(11, "fail")]],
+  const prev = { pr1: "pending", pr2: "pending", pr3: "pending", pr4: "pass", pr9: "pending", pr10: "fail", pr12: "fail", run5: "pass", run6: "fail", run8: "pass" };
+  const now = [["mine", [pr(1, "pass"), pr(2, "fail"), pr(3, "pending"), pr(4, "fail"), pr(9, "pass", false), pr(10, "fail"), pr(11, "fail"), pr(12, "pass")]],
     ["runs", [run(5, "fail"), run(6, "fail"), run(7, "fail"), run(8, "fail", false)]]];
   assert.deepEqual(alerts(prev, now), [
     { title: "Checks passed", body: "#1 t", level: "success" },
     { title: "Checks failed", body: "#2 t", level: "error" },
     { title: "Checks failed", body: "#4 t", level: "error" },
+    { title: "Checks passed", body: "#12 t", level: "success" },
     { title: "Run failed", body: "ci · 5 · b", level: "error" },
     { title: "Run failed", body: "ci · 7 · b", level: "error" },
   ]);

@@ -97,9 +97,9 @@ Feature: Finding the repo
 
   @SC-REPO-FORGEJO @REQ-SECTIONS-PULLS/AC1 @REQ-SECTIONS-ROW/AC1
   Scenario: A Forgejo repo
-    Given a Forgejo repo reached by an ssh alias of a signed-in host, with one conflicting pull request and one run
+    Given a Forgejo repo reached by an ssh alias of a signed-in host, with a conflicting pull request of mine, one awaiting my review, someone's draft and one run
     When it is loaded
-    Then the pull request shows as mine, "+3 −1 · 1 failing · conflicts", and the run under main
+    Then each is in its section, mine reading "+3 −1 · 1 failing · conflicts", and the run is under main
 
   @SC-REPO-TOKEN @REQ-REPO-TOKEN/AC1
   Scenario: The token on stdin

@@ -18,6 +18,6 @@ When someone re-runs a failed run, the panel shall ask first, then re-run its fa
 
 # acceptance criteria
 
-- AC1: Re-run opens a confirmation whose command is gh run rerun with --failed, in the repo.
+- AC1: Re-run opens a confirmation whose command is gh run rerun with --failed, in the repo, and starts nothing by itself.
 
 [^actions-js-24]: mods/gh-status/actions.js, lines 24 to 26
