@@ -15,7 +15,7 @@ import { actions } from "./actions.js";
 import { alerts, snapshot, unseen } from "./changes.js";
 
 const MOD = "gh-status";
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 // [default keys, action, what it does]; keys.json "mod:gh-status" bindings to "gh-status.<action>" add to them
 const KEYS = [
   [["j", "down"], "down", "Next row"],
@@ -293,10 +293,10 @@ export default class ForgePanel extends View {
   // the first poll of a repo only sets its baseline; the panel shows the newer load, unseen rows kept
   async poll(root, cx) {
     try {
-      const data = await forge.load(root);
+      const ticket = this.loader.ticket(), data = await forge.load(root);
       // half an answer would report the missing half as news next time
       if (data.problem) return;
-      if (this.loader.put(marked(data)) !== false) cx.notify();
+      if (this.loader.put(marked(data), ticket)) cx.notify();
       for (const a of alerts(this.baseline.get(root), data.groups)) notify({ title: a.title, body: `${data.name}: ${a.body}`, level: a.level });
       this.baseline.set(root, snapshot(data.groups));
     } catch {

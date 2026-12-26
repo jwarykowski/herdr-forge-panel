@@ -22,7 +22,7 @@ The panel shall show each pull request's size, reviews, checks and merge state o
 # acceptance criteria
 
 - AC1: A row reads like "+240 −12 · 2 approvals · checks pass · mergeable", leaving out what isn't known.
-- AC2: Failing checks come before pending, and pending before passing: "1 failing", "2/3 …", "2 ✓", "no checks".
+- AC2: Failing checks come before pending, and pending before passing: the row says "1 failing", else "checks running", else "checks pass", and nothing when there are none.
 - AC3: Merge state is conflicts, needs rebase, blocked or mergeable, and nothing while GitHub is working it out.
 - AC4: Ages read 30s, 1h or 3d, and a load under a minute ago "just now".
 

@@ -15,6 +15,7 @@ test("SC-ACTIONS-MENU each kind, status and forge gets its own actions", () => {
   assert.equal(keys(prItem("pass"), "github"), "oycdva");
   assert.equal(keys(runItem("fail"), "github"), "oylRaf");
   assert.equal(keys(runItem("pending"), "github"), "oywa");
+  assert.equal(keys(runItem("pass"), "github"), "oya");
   assert.equal(keys(prItem("fail"), "forgejo"), "oycvaf");
   assert.equal(keys(runItem("fail"), "forgejo"), "oyaf");
 });
@@ -55,6 +56,9 @@ test("SC-ACTIONS-FIX the fix prompt lists failing checks, and the chosen AI tool
   assert.equal(prompt, "CI is failing on pull request #12 (https://forge.example/o/r/pull/12) in o/r.\n\nFailing checks:\n- ci / test: Test (https://forge.example/j/1)\n\nFind out why (use the gh cli), fix it and tell me what you changed.");
   fix.go({}, "do it", { key: "gemini", run: ["gemini"] });
   assert.deepEqual(host.calls[0], ["run", "tab.new", { name: "fix #12", folder: "/r", focus: true, argv: ["gemini"], task: "do it" }]);
+  const review = actions(prItem("pass"), { forge: "github", root: "/r", name: "o/r" }, host).find((a) => a.key === "v");
+  review.go({}, "look", { key: "gemini", run: ["gemini"] });
+  assert.deepEqual(host.calls[1], ["run", "tab.new", { name: "review #12", folder: "/r", focus: true, argv: ["gemini"], task: "look" }]);
 });
 
 test("SC-ACTIONS-ASK ask works with no checks loaded yet", () => {
@@ -64,7 +68,7 @@ test("SC-ACTIONS-ASK ask works with no checks loaded yet", () => {
 
 test("SC-ACTIONS-FAILING failingList skips passing checks", () => {
   assert.equal(failingList([{ name: "a", status: "pass" }]), "");
-  assert.equal(failingList([{ name: "b", status: "fail" }]), "- b");
+  assert.equal(failingList([{ name: "b", status: "fail" }, { name: "c", status: "pass" }, { name: "d", status: "fail" }]), "- b\n- d");
 });
 
 test("SC-ACTIONS-COPY copy puts the row on the clipboard as markdown", () => {

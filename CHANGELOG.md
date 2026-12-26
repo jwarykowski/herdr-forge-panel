@@ -1,5 +1,11 @@
 # changelog
 
+## 0.4.2
+
+- a pull request's Forgejo runs show under "Runs on your branches"
+- two Forgejo workflows whose jobs share names each show their newest run
+- a slow older load no longer replaces a newer one, from another folder of the repo or in the background
+
 ## 0.4.1
 
 - a repo loads while the window is covered, rather than saying there is no folder

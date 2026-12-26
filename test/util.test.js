@@ -6,7 +6,7 @@ test("SC-REPO-REMOTE parseRemote reads ssh, scp-style and https remotes", () => 
   assert.deepEqual(parseRemote("git@git.example.org:me/dots.git\n"), { host: "git.example.org", path: "me/dots" });
   assert.deepEqual(parseRemote("https://code.example.org/me/dots.git"), { host: "code.example.org", path: "me/dots" });
   assert.deepEqual(parseRemote("ssh://git@host.example:2222/o/r.git"), { host: "host.example", path: "o/r" });
-  assert.deepEqual(parseRemote("https://github.com/acme/widget"), { host: "github.com", path: "acme/widget" });
+  for (const end of ["", "/", ".git", ".git/"]) assert.deepEqual(parseRemote(`https://github.com/acme/widget${end}`), { host: "github.com", path: "acme/widget" });
   assert.deepEqual(parseRemote("ssh://git@ssh.github.com:443/acme/widget.git"), { host: "github.com", path: "acme/widget" });
   assert.deepEqual(parseRemote("https://code.example.org:3000/me/dots.git"), { host: "code.example.org:3000", path: "me/dots" });
   assert.equal(parseRemote("https://code.example.org:443/me/dots").host, "code.example.org");
@@ -39,8 +39,8 @@ test("SC-SECTIONS-AGE age and updatedAgo", () => {
   assert.equal(age("2026-01-01T23:59:30Z", now), "30s");
   assert.equal(age("2026-01-01T23:00:00Z", now), "1h");
   assert.equal(age("2025-12-30T00:00:00Z", now), "3d");
-  assert.equal(updatedAgo(now - 30000, now), "just now");
-  assert.equal(updatedAgo(now - 120000, now), "2m ago");
+  assert.deepEqual([59, 60, 3599, 3600, 86399, 86400].map((s) => age(new Date(now - s * 1000).toISOString(), now)), ["59s", "1m", "59m", "1h", "23h", "1d"]);
+  assert.deepEqual([59999, 60000].map((ms) => updatedAgo(now - ms, now)), ["just now", "1m ago"]);
 });
 
 test("SC-SECTIONS-LATEST latest keeps the newest run per workflow and branch", () => {
@@ -50,6 +50,7 @@ test("SC-SECTIONS-LATEST latest keeps the newest run per workflow and branch", (
     { id: "1", workflow: "lint", branch: "main" },
   ];
   assert.deepEqual(latest(runs).map((r) => r.id), ["3", "1"]);
+  assert.equal(latest([{ workflow: "ci", branch: "a" }, { workflow: "ci", branch: "b" }]).length, 2, "each branch has its own");
 });
 
 test("SC-VIEW-KEYS keyAction reads the typed character, so shifted keys need no table", () => {
@@ -63,6 +64,7 @@ test("SC-VIEW-KEYS keyAction reads the typed character, so shifted keys need no 
   assert.equal(press("o", "o", { control: true }), null, "ctrl-o is not o");
   assert.equal(keyAction({ key: "escape", modifiers: {} }, keys, true), "close");
   assert.equal(keyAction({ key: "escape", modifiers: {} }, keys), null);
+  assert.equal(press("o", "o", { platform: true }), null, "nor is cmd-o");
 });
 
 test("SC-SECTIONS-READINESS readiness: reviews, checks and merge state", () => {
@@ -78,10 +80,12 @@ test("SC-SECTIONS-READINESS readiness: reviews, checks and merge state", () => {
 test("SC-ACTIONS-FORMAT size, markdown, seconds and exact times", () => {
   assert.equal(size(240, 12), "+240 −12");
   assert.equal(size(undefined, 1), "");
+  assert.equal(size(1, undefined), "");
   assert.equal(markdown({ title: "#3 x", url: "u", status: "pass" }), "[#3 x](u) — passing");
   assert.equal(markdown({ title: "ci", url: "u", status: "odd" }), "[ci](u) — odd");
   assert.equal(markdown({ title: "ci", url: "u", status: "none" }), "[ci](u) — no status");
   assert.equal(markdown({ title: "x](evil) [y", url: "u", status: "pass" }), "[x\\](evil) \\[y](u) — passing");
+  assert.equal(markdown({ title: "x\\](evil)", url: "u", status: "pass" }), "[x\\\\\\](evil)](u) — passing");
   assert.equal(seconds(4210), "4.2s");
   const at = new Date(2026, 0, 2, 3, 4).getTime();
   assert.equal(exact(at), "2026-01-02 03:04");
@@ -97,6 +101,9 @@ test("SC-ACTIONS-LOG-TIDY logTail drops gh's columns, colours and trailing blank
   assert.deepEqual(logTail(""), []);
   const failed = "j\ts\t2026-01-01T00:00:00Z boom\nj\ts\t2026-01-01T00:00:00Z ##[error]Process completed with exit code 1.\nj\ts\t2026-01-01T00:00:00Z Cleaning up";
   assert.deepEqual(logTail(failed), ["boom", "##[error]Process completed with exit code 1."], "ends at the last error, not the cleanup");
+  const long = [...Array.from({ length: 20 }, (_, i) => `a${i}`), "##[error]one", ...Array.from({ length: 40 }, (_, i) => `b${i}`), "##[error]two", ...Array.from({ length: 10 }, () => "Cleaning up")];
+  const tail = logTail(long.join("\n"));
+  assert.deepEqual([tail.length, tail[0], tail.at(-1)], [30, "b11", "##[error]two"], "30 lines before the last error, whatever follows it");
 });
 
 test("SC-VIEW-FILTER-TYPE typeFilter edits the text; Esc clears, Enter keeps it, other keys pass", () => {

@@ -19,7 +19,7 @@ The panel shall keep each repo's last load, show it when the repo comes back int
 # acceptance criteria
 
 - AC1: A folder already loading isn't loaded again, unless forced.
-- AC2: When an older load answers last, the newer one stays.
+- AC2: Whichever load of a repo started last stays: an older one that answers or fails later changes nothing, from any folder of the repo or in the background.
 - AC3: A load forced twice in a row makes one request.
 - AC4: A cached repo shows at once while its new load is on the way.
 - AC5: A failed load shows its error only in its own folder.

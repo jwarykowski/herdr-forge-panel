@@ -77,8 +77,14 @@ x-spec-pins:
   SC-VIEW-LOAD-FOCUS:
     REQ-VIEW-LOADS/AC1: "4434a4d7"
     REQ-VIEW-LOADS/AC4: "389d2169"
+  SC-VIEW-LOAD-FOLDERS:
+    REQ-VIEW-LOADS/AC2: "9354c38b"
+  SC-VIEW-LOAD-LATE-ERROR:
+    REQ-VIEW-LOADS/AC2: "9354c38b"
   SC-VIEW-LOAD-NEWEST:
-    REQ-VIEW-LOADS/AC2: "5eb949c1"
+    REQ-VIEW-LOADS/AC2: "9354c38b"
+  SC-VIEW-LOAD-POLL:
+    REQ-VIEW-LOADS/AC2: "9354c38b"
   SC-VIEW-LOAD-PUT:
     REQ-VIEW-LOADS/AC6: "f3f7fee3"
   SC-VIEW-LOAD-PUT-BUSY:
@@ -143,7 +149,7 @@ Feature: Using the panel
 
   @SC-VIEW-BRANCH @REQ-VIEW-BRANCH/AC1
   Scenario: My branch first
-    Given the terminal is on fix/login, then on dep-0
+    Given pull requests and runs, and the terminal on fix/login, then on dep-0
     When the rows are made
     Then that branch's row is first in its section and marked, and no other
 
@@ -171,6 +177,24 @@ Feature: Using the panel
     Given two loads of a folder, the older answering last
     When both have answered
     Then the newer shows, and is cached
+
+  @SC-VIEW-LOAD-FOLDERS @REQ-VIEW-LOADS/AC2
+  Scenario: Two folders of one repo
+    Given a load from one folder of a repo, then one from another, the first answering last
+    When both have answered
+    Then the second one's answer shows, and is cached
+
+  @SC-VIEW-LOAD-POLL @REQ-VIEW-LOADS/AC2
+  Scenario: A slow background load
+    Given a background load that started before the load on show
+    When it answers
+    Then the load on show stays
+
+  @SC-VIEW-LOAD-LATE-ERROR @REQ-VIEW-LOADS/AC2
+  Scenario: An older load that fails
+    Given two loads of a folder
+    When the older one fails after the newer has answered, or answers first
+    Then no error shows, and only the newer one's answer does
 
   @SC-VIEW-LOAD-REPEATS @REQ-VIEW-LOADS/AC3
   Scenario: Quick repeats

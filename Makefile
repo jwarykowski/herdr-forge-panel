@@ -17,9 +17,9 @@ test:
 spec:
 	mkdir -p reports
 	node --test --test-reporter=junit --test-reporter-destination=reports/junit.xml
-	$(UVX) provenspec==0.2.0 prd spec
-	$(UVX) provenspec==0.2.0 bdd spec
-	$(UVX) provenspec==0.2.0 trace spec --project .
+	$(UVX) provenspec==0.3.0 prd spec
+	$(UVX) provenspec==0.3.0 bdd spec
+	$(UVX) provenspec==0.3.0 trace spec --project .
 
 coverage:
 	node --test --experimental-test-coverage --test-coverage-include='mods/**'

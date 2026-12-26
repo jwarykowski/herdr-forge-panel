@@ -18,7 +18,7 @@ If Actions, your pull requests or the review requests can't be read, then the pa
 
 # acceptance criteria
 
-- AC1: With Actions answering 500, pull requests show and the panel says "Actions: code.example.org answered 500".
+- AC1: When Actions, your pull requests or your review requests fail to load, the rest shows and the panel says which and why, like "Actions: code.example.org answered 500".
 - AC2: A Forgejo repo with Actions off (404) shows its pull requests and no failure.
 
 [^forges-js-96]: mods/gh-status/forges.js, lines 96 to 97

@@ -61,11 +61,12 @@ sources:
     title: "test/forges.test.js: \"load: Forgejo status calls start once pull requests arrive, not after the rest\""
 x-spec-pins:
   SC-SECTIONS-ACTIONS-OFF:
-    REQ-SECTIONS-PARTS/AC1: "618163cd"
+    REQ-SECTIONS-PARTS/AC1: "442f4f74"
     REQ-SECTIONS-PARTS/AC2: "af4e2964"
   SC-SECTIONS-AGE:
     REQ-SECTIONS-ROW/AC4: "7507d4ed"
   SC-SECTIONS-FOLD:
+    REQ-SECTIONS-RUNS/AC1: "f200c6a9"
     REQ-SECTIONS-RUNS/AC2: "17140dd7"
   SC-SECTIONS-GITHUB:
     REQ-SECTIONS-PULLS/AC1: "2df527fe"
@@ -75,32 +76,39 @@ x-spec-pins:
     REQ-SECTIONS-PULLS/AC1: "2df527fe"
     REQ-SECTIONS-PULLS/AC2: "d7c15032"
     REQ-SECTIONS-PULLS/AC5: "eb512692"
-    REQ-SECTIONS-RUNS/AC1: "3d324a88"
+    REQ-SECTIONS-RUNS/AC1: "f200c6a9"
   SC-SECTIONS-LATEST:
-    REQ-SECTIONS-RUNS/AC1: "3d324a88"
+    REQ-SECTIONS-RUNS/AC1: "f200c6a9"
   SC-SECTIONS-MERGE:
     REQ-SECTIONS-ROW/AC3: "2e9da163"
   SC-SECTIONS-ONCE:
     REQ-SECTIONS-ONCE/AC1: "61892063"
     REQ-SECTIONS-ONCE/AC2: "caf448a5"
+  SC-SECTIONS-ONCE-FORGEJO:
+    REQ-SECTIONS-ONCE/AC2: "caf448a5"
   SC-SECTIONS-PAGES:
     REQ-SECTIONS-PULLS/AC4: "0281d774"
   SC-SECTIONS-PAGES-STOP:
     REQ-SECTIONS-PULLS/AC6: "e687e6d0"
+  SC-SECTIONS-PARTS-GITHUB:
+    REQ-SECTIONS-PARTS/AC1: "442f4f74"
   SC-SECTIONS-PAST-40:
     REQ-SECTIONS-PULLS/AC3: "5b91ee9e"
+  SC-SECTIONS-PULL-RUNS:
+    REQ-SECTIONS-RUNS/AC4: "3b544a8e"
   SC-SECTIONS-READINESS:
     REQ-SECTIONS-ROW/AC1: "420469a0"
+    REQ-SECTIONS-ROW/AC2: "23e11485"
   SC-SECTIONS-ROLLUP:
-    REQ-SECTIONS-ROW/AC2: "be11b645"
+    REQ-SECTIONS-ROW/AC2: "23e11485"
   SC-SECTIONS-RUN-STATUS:
     REQ-SECTIONS-RUNS/AC3: "f633a438"
   SC-SECTIONS-STATUS-EARLY:
     REQ-SECTIONS-STATUS-EARLY/AC1: "f296143e"
   SC-SECTIONS-SUMMARY:
-    REQ-SECTIONS-ROW/AC2: "be11b645"
+    REQ-SECTIONS-ROW/AC2: "23e11485"
   SC-SECTIONS-WORST:
-    REQ-SECTIONS-ROW/AC2: "be11b645"
+    REQ-SECTIONS-ROW/AC2: "23e11485"
 ---
 Covers [Pull requests by what they need from you](../../requirements/sections/req-sections-pulls.md), [The latest runs](../../requirements/sections/req-sections-runs.md), [What a row says](../../requirements/sections/req-sections-row.md), [One failure leaves the rest](../../requirements/sections/req-sections-parts.md), [Names are read once](../../requirements/sections/req-sections-once.md), [Forgejo checks without waiting](../../requirements/sections/req-sections-status-early.md). Adopted from the tests that already prove it: each scenario says what its test asserts.[^test-sc-sections-group][^test-sc-sections-github][^test-sc-sections-past-40][^test-sc-sections-pages][^test-sc-sections-pages-stop][^test-sc-sections-actions-off][^test-sc-sections-fold][^test-sc-sections-latest][^test-sc-sections-run-status][^test-sc-sections-readiness][^test-sc-sections-summary][^test-sc-sections-worst][^test-sc-sections-rollup][^test-sc-sections-merge][^test-sc-sections-age][^test-sc-sections-once][^test-sc-sections-status-early]
 
@@ -116,9 +124,9 @@ Feature: What the panel lists
 
   @SC-SECTIONS-GITHUB @REQ-SECTIONS-PULLS/AC1 @REQ-SECTIONS-PULLS/AC5 @REQ-SECTIONS-ROW/AC1
   Scenario: A GitHub repo
-    Given a GitHub repo with my approved pull request, one awaiting my review, someone's draft and a failed run on my branch
+    Given a GitHub repo with my approved pull request, one awaiting my review, someone's draft, a failed run on my branch and three runs on main
     When it is loaded
-    Then they show in four sections, and no empty one does
+    Then they show in five sections, and no empty one does
     And mine reads "+240 −12 · 2 approvals · needs rebase" after its age
 
   @SC-SECTIONS-PAST-40 @REQ-SECTIONS-PULLS/AC3
@@ -148,11 +156,26 @@ Feature: What the panel lists
     Then the pull request shows both times
     And only the 500 is reported, as "Actions: code.example.org answered 500"
 
-  @SC-SECTIONS-FOLD @REQ-SECTIONS-RUNS/AC2
+  @SC-SECTIONS-PARTS-GITHUB @REQ-SECTIONS-PARTS/AC1
+  Scenario: One list failing
+    Given a GitHub repo with someone's pull request, where your pull requests fail to load, then your review requests
+    When it is loaded each time
+    Then theirs shows both times
+    And the panel says "Your pull requests: HTTP 502", then "Review requests: HTTP 502"
+
+  @SC-SECTIONS-FOLD @REQ-SECTIONS-RUNS/AC1 @REQ-SECTIONS-RUNS/AC2
   Scenario: Jobs make one run
     Given Forgejo lists two jobs of run 7, one failed, and a running job of run 6
     When they are folded
     Then run 7 is one failed row dated by its first job, and run 6 is pending
+    And two workflows whose jobs share a name stay apart
+
+  @SC-SECTIONS-PULL-RUNS @REQ-SECTIONS-RUNS/AC4
+  Scenario: A pull request's run on Forgejo
+    Given a run for my open pull request, and one for a closed pull request
+    When the repo is loaded
+    Then the first shows under "Runs on your branches" with the branch's name
+    And the other doesn't show
 
   @SC-SECTIONS-LATEST @REQ-SECTIONS-RUNS/AC1
   Scenario: The newest run
@@ -166,11 +189,11 @@ Feature: What the panel lists
     When each status is read
     Then they are pending, pass, fail, fail and none
 
-  @SC-SECTIONS-READINESS @REQ-SECTIONS-ROW/AC1
+  @SC-SECTIONS-READINESS @REQ-SECTIONS-ROW/AC1 @REQ-SECTIONS-ROW/AC2
   Scenario: Whether it can merge
     Given pull requests with approvals, changes requested, running or failing checks and a merge state
     When each is summed up
-    Then it reads like "2 approvals · checks pass · mergeable", and nothing when nothing is known
+    Then it reads like "2 approvals · checks pass · mergeable", with "1 failing" or "checks running" in their place, and nothing when nothing is known
 
   @SC-SECTIONS-SUMMARY @REQ-SECTIONS-ROW/AC2
   Scenario: Checks in a word
@@ -209,6 +232,12 @@ Feature: What the panel lists
     When the repo is loaded three times
     Then the login is asked for twice and the repo details once
     And pull requests are asked for every time
+
+  @SC-SECTIONS-ONCE-FORGEJO @REQ-SECTIONS-ONCE/AC2
+  Scenario: Read once from Forgejo
+    Given a Forgejo repo
+    When it is loaded twice
+    Then the login is asked for once
 
   @SC-SECTIONS-STATUS-EARLY @REQ-SECTIONS-STATUS-EARLY/AC1
   Scenario: Statuses don't wait

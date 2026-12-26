@@ -104,13 +104,14 @@ Feature: Details and actions
     Given a Forgejo run with a passed and a failed job
     When its jobs are read
     Then the failed one is first, and nothing was asked for
+    And a Forgejo pull request's checks come from its commit's status
 
   @SC-ACTIONS-LOG @REQ-ACTIONS-LOG/AC2
   Scenario: The last 30 lines
     Given a failed GitHub run with 40 log lines
     When its log is read
     Then the last 30 show
-    And a passed run and a Forgejo one have none
+    And a passed run, a pending one and a Forgejo one have none
 
   @SC-ACTIONS-LOG-TIDY @REQ-ACTIONS-LOG/AC1
   Scenario: A tidy log
@@ -148,9 +149,9 @@ Feature: Details and actions
   @SC-ACTIONS-FIX @REQ-ACTIONS-AI/AC1
   Scenario: Fix with AI
     Given a pull request with a failing and a passing check
-    When fix is picked with Gemini
+    When fix is picked with Gemini, then review
     Then the message names the pull request and the failing check with its link
-    And Gemini starts in a new tab in the repo with the message as sent
+    And Gemini starts in a new tab in the repo with the message as sent, each time
 
   @SC-ACTIONS-ASK @REQ-ACTIONS-AI/AC2
   Scenario: Ask before the checks load

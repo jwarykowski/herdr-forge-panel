@@ -18,7 +18,7 @@ Text is 12.5px in `t.foreground` unless noted.
   - Selected row: `t.selected` background and a 2px `t.accent` bar on its left edge while the panel has focus; `t.hover` and no bar when it doesn't. Hover is `t.hover`.
   - "Show 3 more" / "Show less" (11px, `t.muted`, indented 20px) when a section has more than 5 rows.
   - Empty or error text in `t.dim` (unknown errors in `t.ansi1`), e.g. "Not a git repo. Focus a terminal inside one to see its pull requests and runs."
-- Footer, 1px `t.border` top, 11px `t.dim`: "? shortcuts" (hover `t.muted`), then `loaded 1.4s` and `v0.4.1` on the right.
+- Footer, 1px `t.border` top, 11px `t.dim`: "? shortcuts" (hover `t.muted`), then `loaded 1.4s` and `v0.4.2` on the right.
 - While a repo has nothing to show yet: a centred 22px spinner instead of the list.
 
 Dialog (560 x 560, `t.popover`, radius 8, 16px padding): the part icon with `Pull requests · acme/web-app` and "Esc"; the row's glyph, title and detail; a scrolling CHECKS (or JOBS) list of up to 8 with "N more", failing first; for a failed GitHub run, FAILED STEP LOG: the last 30 lines in the terminal font at 10.5px on `t.background`; then the action list, 28px rows with the key letter, label and a hint ("new tab", "asks first", "edit prompt").

@@ -46,11 +46,12 @@ test("SC-VIEW-LOAD-NEWEST the newest load of a folder wins, even when an older o
 test("SC-VIEW-LOAD-REPEATS quick forced repeats: only the last one loads", async () => {
   let calls = 0;
   const l = new Loader(async (dir) => ({ root: dir, call: ++calls }));
-  const sleep = () => new Promise((r) => setTimeout(r, 0));
+  const waits = [], sleep = (ms) => waits.push(ms) && new Promise((r) => setTimeout(r, 0));
   const a = l.finish(l.begin("/a", true), "/a", { force: true, sleep });
   const b = l.finish(l.begin("/a", true), "/a", { force: true, sleep });
   await Promise.all([a, b]);
   assert.equal(calls, 1);
+  assert.deepEqual(waits, [300, 300], "long enough to catch a repeat");
 });
 
 test("SC-VIEW-LOAD-RETURN coming back to a cached folder mid-load still shows the fresh answer", async () => {
@@ -87,6 +88,49 @@ test("SC-VIEW-LOAD-ERROR a failed load shows its error only in its own folder", 
   l.focus("/b");
   await q;
   assert.equal(l.error, null);
+  l.load = async (dir) => ({ root: dir });
+  l.dir = "/a"; l.error = "no /a";
+  await l.finish(l.begin("/a"), "/a");
+  assert.equal(l.error, null, "a good load clears it");
+});
+
+test("SC-VIEW-LOAD-FOLDERS two folders of one repo: the load that started last stays", async () => {
+  const { load, answer } = deferred();
+  const l = new Loader(load);
+  const first = l.finish(l.begin("/r"), "/r"), second = l.finish(l.begin("/r/sub"), "/r/sub");
+  answer(1, { root: "/r", n: "new" });
+  await second;
+  l.focus("/r");
+  answer(0, { root: "/r", n: "old" });
+  await first;
+  assert.deepEqual([l.data.n, l.cached("/r").n], ["new", "new"], "back in the first folder too");
+});
+
+test("SC-VIEW-LOAD-POLL a background load that started before the shown one doesn't replace it", async () => {
+  const l = new Loader(async () => ({ root: "/r", n: "reload" }));
+  const poll = l.ticket();
+  await l.finish(l.begin("/r"), "/r");
+  assert.equal(l.put({ root: "/r", n: "poll" }, poll), false);
+  assert.deepEqual([l.data.n, l.cached("/r").n], ["reload", "reload"]);
+  assert.equal(l.put({ root: "/r", n: "later" }, l.ticket()), true);
+  assert.equal(l.data.n, "later");
+});
+
+test("SC-VIEW-LOAD-LATE-ERROR an older load that fails or answers early changes nothing", async () => {
+  const { load, pending, answer } = deferred();
+  const l = new Loader(load);
+  const one = l.finish(l.begin("/a"), "/a"), two = l.finish(l.begin("/a", true), "/a");
+  answer(0, { root: "/a", n: 1 });
+  await one;
+  assert.deepEqual([l.data, l.loading], [null, true], "the newer one is still on its way");
+  answer(1, { root: "/a", n: 2 });
+  await two;
+  const three = l.finish(l.begin("/a"), "/a"), four = l.finish(l.begin("/a", true), "/a");
+  answer(3, { root: "/a", n: 4 });
+  await four;
+  pending[2].reject(new Error("late"));
+  await three;
+  assert.deepEqual([l.data.n, l.error], [4, null]);
 });
 
 test("SC-VIEW-LOAD-PUT put caches a load from elsewhere and shows it when the view is on its repo", async () => {
@@ -106,7 +150,12 @@ test("SC-VIEW-LOAD-PUT-BUSY put drops a background load while that repo is loadi
   const l = new Loader(async () => ({}));
   l.begin("/r/sub");
   l.roots.set("/r/sub", "/r");
+  l.data = { root: "/r", v: 0 }; l.cache.set("/r", l.data);
   assert.equal(l.put({ root: "/r", v: 1 }), false);
+  assert.deepEqual([l.data.v, l.cache.get("/r").v], [0, 0], "neither shown nor kept");
+  const own = new Loader(async () => ({}));
+  own.begin("/r");
+  assert.equal(own.put({ root: "/r", v: 1 }), false, "before its first load has answered, too");
   l.inflight.clear();
   l.data = { root: "/r", v: 0 };
   l.put({ root: "/r", v: 2 });

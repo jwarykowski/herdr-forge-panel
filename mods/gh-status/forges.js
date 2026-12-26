@@ -41,13 +41,14 @@ export const ghRollup = (rollup) => summary((rollup ?? []).map((c) => {
 export function foldTasks(tasks) {
   const runs = new Map();
   for (const t of tasks ?? []) {
-    const run = runs.get(t.run_number) ?? { id: String(t.run_number), jobs: [], title: t.display_title, branch: t.head_branch, url: t.url, at: t.created_at };
+    const run = runs.get(t.run_number) ?? { id: String(t.run_number), jobs: [], file: t.workflow_id, title: t.display_title, branch: t.head_branch, url: t.url, at: t.created_at };
     run.jobs.push({ name: t.name, status: fjStatus[t.status] ?? "none" });
     if (t.created_at < run.at) run.at = t.created_at;
     runs.set(t.run_number, run);
   }
-  return [...runs.values()].map((r) => ({
-    ...r, workflow: r.jobs.map((j) => j.name).sort().join(","), title: `#${r.id} ${r.title}`,
+  // the workflow's file tells two with the same job names apart, and one whose jobs are still being listed
+  return [...runs.values()].map(({ file, ...r }) => ({
+    ...r, workflow: file ?? r.jobs.map((j) => j.name).sort().join(","), title: `#${r.id} ${r.title}`,
     status: worst(r.jobs.map((j) => j.status)),
   }));
 }
@@ -153,7 +154,8 @@ export function forges(exec) {
           checks: i < STATUS_PRS ? summary((statuses[i]?.statuses ?? []).map((x) => fjStatus[x.status] ?? "pass")) : { status: "none", text: "" },
         };
       }),
-      runs: foldTasks(tasks.workflow_runs),
+      // a pull request's run gives "#7" for its branch
+      runs: foldTasks(tasks.workflow_runs).map((r) => ({ ...r, branch: prs.find((p) => `#${p.number}` === r.branch)?.head?.ref ?? r.branch })),
     };
   }
 

@@ -21,9 +21,10 @@ The panel shall list the newest Actions run per workflow and branch, for the bra
 
 # acceptance criteria
 
-- AC1: Of two runs of one workflow on one branch, only the newest shows.
+- AC1: Of two runs of one workflow on one branch, only the newest shows; two workflows whose jobs share names each show theirs.
 - AC2: On Forgejo, a run's jobs make one row, with the worst job's status.
 - AC3: A GitHub run is pending until it completes, then pass, fail (timed out included), or none when skipped.
+- AC4: On Forgejo, a pull request's run shows under that pull request's branch.
 
 [^util-js-43]: mods/gh-status/util.js, lines 43 to 43
 [^forges-js-41]: mods/gh-status/forges.js, lines 41 to 49
